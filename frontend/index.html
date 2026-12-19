@@ -230,52 +230,80 @@
         <div class="sheet-head">
           <div>
             <div class="step-tag">第二步 · 残值估算</div>
-            <h2 id="heading-item">电器信息与直线折旧</h2>
-            <p class="sheet-sub">根据购买价、已用年限与预期寿命估算当前残值</p>
-          </div>
-          <div class="age-presets" role="group" aria-label="快捷设置已用年限">
-            <span class="age-presets-label">已用年限</span>
-            <button type="button" class="age-pill" data-set-age="2">2年</button>
-            <button type="button" class="age-pill" data-set-age="4">4年</button>
-            <button type="button" class="age-pill" data-set-age="6">6年</button>
-            <button type="button" class="age-pill" data-set-age="8">8年</button>
+            <h2 id="heading-item">这台家电大概用了几年、多少钱买的？</h2>
+            <p class="sheet-sub">记不清具体购买日期也没关系，直接点大致年限和买价就能估出当前残值</p>
           </div>
         </div>
 
         <div class="item-layout">
-          <div class="item-fields">
-            <div class="field">
-              <label for="item-category">品类</label>
-              <div class="select-wrap">
-                <select id="item-category" name="category" autocomplete="off">
-                  <option value="空调">空调</option>
-                  <option value="洗衣机">洗衣机</option>
-                  <option value="热水器">热水器</option>
-                  <option value="冰箱">冰箱</option>
-                  <option value="油烟机">油烟机</option>
-                </select>
+          <div class="item-simple-stack">
+            <div class="item-pair-row">
+              <div class="field">
+                <label for="item-category">家电品类</label>
+                <div class="select-wrap">
+                  <select id="item-category" name="category" autocomplete="off">
+                    <option value="空调">空调</option>
+                    <option value="洗衣机">洗衣机</option>
+                    <option value="热水器">热水器</option>
+                    <option value="冰箱">冰箱</option>
+                    <option value="油烟机">油烟机</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="item-name">物品名称</label>
+                <input type="text" id="item-name" name="item_name" autocomplete="off" placeholder="如：客厅 1.5 匹变频空调…" />
               </div>
             </div>
-            <div class="field">
-              <label for="item-name">物品名称</label>
-              <input type="text" id="item-name" name="item_name" autocomplete="off" placeholder="如：客厅 1.5 匹变频空调…" />
+
+            <div class="quick-picker-block">
+              <div class="picker-label-row">
+                <span class="picker-label">大概用了几年？</span>
+                <span class="picker-hint num" id="age-picked-hint">当前按 6 年估算</span>
+              </div>
+              <div class="big-pills" role="group" aria-label="快捷选择大概使用年限">
+                <button type="button" class="big-pill" data-set-age="1">1 年</button>
+                <button type="button" class="big-pill" data-set-age="2">2 年</button>
+                <button type="button" class="big-pill" data-set-age="4">4 年</button>
+                <button type="button" class="big-pill" data-set-age="6">6 年</button>
+                <button type="button" class="big-pill" data-set-age="8">8 年</button>
+                <button type="button" class="big-pill" data-set-age="10">10 年+</button>
+              </div>
             </div>
-            <div class="field">
-              <label for="item-price">购买价 (¥)</label>
-              <input type="number" id="item-price" name="purchase_price" inputmode="decimal" min="1" step="10" autocomplete="off" />
+
+            <div class="quick-picker-block">
+              <div class="picker-label-row">
+                <label class="picker-label" for="item-price">当年大概多少钱买的？</label>
+                <span class="picker-hint">可直接点常用价位，也可手填</span>
+              </div>
+              <div class="price-input-row">
+                <input type="number" id="item-price" name="purchase_price" inputmode="decimal" min="1" step="10" autocomplete="off" />
+                <div class="price-chips" role="group" aria-label="常用购买价位">
+                  <button type="button" class="age-pill" data-set-price="1500">¥1,500</button>
+                  <button type="button" class="age-pill" data-set-price="2500">¥2,500</button>
+                  <button type="button" class="age-pill" data-set-price="3500">¥3,500</button>
+                  <button type="button" class="age-pill" data-set-price="5000">¥5,000</button>
+                </div>
+              </div>
             </div>
-            <div class="field">
-              <label for="item-date">购买日期</label>
-              <input type="date" id="item-date" name="purchase_date" autocomplete="off" />
-            </div>
-            <div class="field">
-              <label for="item-life">预期寿命 (年)</label>
-              <input type="number" id="item-life" name="expected_life_years" inputmode="decimal" min="1" max="30" step="0.5" autocomplete="off" />
-            </div>
-            <div class="field">
-              <label for="item-repairs">历史维修次数（选填）</label>
-              <input type="number" id="item-repairs" name="repair_count" inputmode="numeric" min="0" step="1" value="0" autocomplete="off" />
-            </div>
+
+            <details class="advanced-fields">
+              <summary>按精确购买日期、预期寿命或维修次数微调（选填）</summary>
+              <div class="advanced-grid">
+                <div class="field">
+                  <label for="item-date">精确购买日期</label>
+                  <input type="date" id="item-date" name="purchase_date" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="item-life">预期寿命 (年)</label>
+                  <input type="number" id="item-life" name="expected_life_years" inputmode="decimal" min="1" max="30" step="0.5" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="item-repairs">历史维修次数</label>
+                  <input type="number" id="item-repairs" name="repair_count" inputmode="numeric" min="0" step="1" value="0" autocomplete="off" />
+                </div>
+              </div>
+            </details>
           </div>
 
           <div class="depreciation-card">
@@ -373,6 +401,19 @@
         </div>
 
         <div class="replace-benchmark" id="replace-ref-bar"></div>
+
+        <div class="family-share-bar">
+          <div class="family-share-copy">
+            <strong>帮家里老人或家人把关？</strong>
+            <span>一键生成大字版核价摘要和口语问法，直接发微信照着问师傅</span>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-open-family-modal">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+            </svg>
+            <span>生成发给家人的微信摘要</span>
+          </button>
+        </div>
       </section>
 
       <!-- 4. 话术与验收清单 -->
@@ -445,6 +486,36 @@
           </thead>
           <tbody id="ref-table-tbody"></tbody>
         </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 发给家人的微信大字摘要弹窗 -->
+  <div id="family-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="family-modal-title">
+    <div class="modal-backdrop" id="family-modal-backdrop"></div>
+    <div class="modal-panel modal-panel-sm">
+      <div class="modal-head">
+        <div>
+          <h2 id="family-modal-title">发给家人的微信大字摘要</h2>
+          <p class="sheet-sub">不含复杂公式与术语，复制后直接粘贴到微信群或发给爸妈，照着问师傅就行</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-family-modal" aria-label="关闭家人摘要弹窗">关闭</button>
+      </div>
+      <div class="family-preview-box">
+        <pre id="family-summary-text" class="family-summary-pre"></pre>
+      </div>
+      <div class="family-modal-actions">
+        <button type="button" class="btn btn-outline" id="btn-speak-summary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+          <span id="btn-speak-label">语音朗读一遍</span>
+        </button>
+        <button type="button" class="btn btn-primary" id="btn-copy-family-summary">
+          一键复制，去微信粘贴
+        </button>
       </div>
     </div>
   </div>

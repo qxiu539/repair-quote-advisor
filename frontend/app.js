@@ -279,6 +279,37 @@
     triggerAssessment(true);
   }
 
+  function estimateAgeYearsFromDate(isoDate) {
+    if (!isoDate) return null;
+    const dt = new Date(`${isoDate}T00:00:00`);
+    if (Number.isNaN(dt.getTime())) return null;
+    const days = Math.max(0, (Date.now() - dt.getTime()) / 86400000);
+    return Math.round((days / 365.25) * 10) / 10;
+  }
+
+  function syncQuickPickerHighlights(ageYears = null) {
+    const price = Number(state.item.purchase_price);
+    document.querySelectorAll("[data-set-price]").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.setPrice) === price);
+    });
+
+    const resolvedAge =
+      ageYears !== null && Number.isFinite(ageYears)
+        ? ageYears
+        : estimateAgeYearsFromDate(state.item.purchase_date);
+
+    if (resolvedAge !== null && Number.isFinite(resolvedAge)) {
+      const rounded = Math.round(resolvedAge);
+      const hint = $("age-picked-hint");
+      if (hint) hint.textContent = `当前按约 ${resolvedAge} 年估算`;
+      document.querySelectorAll("[data-set-age]").forEach((btn) => {
+        const target = Number(btn.dataset.setAge);
+        const match = target === 10 ? rounded >= 10 : Math.abs(resolvedAge - target) <= 0.4;
+        btn.classList.toggle("active", match);
+      });
+    }
+  }
+
   function syncItemFormFromState() {
     $("item-category").value = state.item.category;
     $("item-name").value = state.item.name;
@@ -286,6 +317,7 @@
     $("item-date").value = state.item.purchase_date;
     $("item-life").value = state.item.expected_life_years;
     $("item-repairs").value = state.item.repair_count;
+    syncQuickPickerHighlights();
   }
 
   function updateImagePreviewUI() {
@@ -580,6 +612,7 @@
     $("dep-age").textContent = `${depreciation.age_years} 年`;
     $("dep-residual").textContent = formatMoney(depreciation.residual_value);
     $("dep-remaining").textContent = `${depreciation.remaining_years} 年`;
+    syncQuickPickerHighlights(depreciation.age_years);
     const lifePct = Math.min(100, Math.round((depreciation.age_years / depreciation.expected_life_years) * 100));
     $("dep-bar-fill").style.width = `${lifePct}%`;
     $("dep-bar-text").textContent = `${depreciation.age_years} / ${depreciation.expected_life_years} 年`;
@@ -823,6 +856,52 @@
     $("references-modal").classList.add("hidden");
   }
 
+  function stopSpeaking() {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    const label = $("btn-speak-label");
+    if (label) label.textContent = "语音朗读一遍";
+  }
+
+  function openFamilyModal() {
+    if (!state.assessment || !state.assessment.family_summary) {
+      showToast("请先完成一次核价评估");
+      return;
+    }
+    $("family-summary-text").textContent = state.assessment.family_summary;
+    const speakBtn = $("btn-speak-summary");
+    if (speakBtn) {
+      speakBtn.classList.toggle("hidden", !("speechSynthesis" in window));
+    }
+    stopSpeaking();
+    $("family-modal").classList.remove("hidden");
+    $("btn-copy-family-summary").focus();
+  }
+
+  function closeFamilyModal() {
+    stopSpeaking();
+    $("family-modal").classList.add("hidden");
+  }
+
+  function toggleSpeakSummary() {
+    if (!("speechSynthesis" in window)) return;
+    const synth = window.speechSynthesis;
+    if (synth.speaking) {
+      stopSpeaking();
+      return;
+    }
+    const text = $("family-summary-text").textContent || "";
+    if (!text) return;
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "zh-CN";
+    utter.rate = 0.95;
+    utter.onend = () => stopSpeaking();
+    utter.onerror = () => stopSpeaking();
+    $("btn-speak-label").textContent = "停止朗读";
+    synth.speak(utter);
+  }
+
   function renderRefFilters() {
     const bar = $("ref-filter-bar");
     bar.innerHTML = "";
@@ -992,7 +1071,17 @@
     });
     $("item-price").addEventListener("input", (e) => {
       state.item.purchase_price = parseFloat(e.target.value);
+      syncQuickPickerHighlights();
       scheduleRecalculation();
+    });
+    document.querySelectorAll("[data-set-price]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const val = parseFloat(btn.dataset.setPrice);
+        state.item.purchase_price = val;
+        $("item-price").value = val;
+        syncQuickPickerHighlights();
+        scheduleRecalculation();
+      });
     });
     $("item-date").addEventListener("change", (e) => {
       state.item.purchase_date = e.target.value;
@@ -1028,9 +1117,19 @@
     $("btn-close-references").addEventListener("click", closeReferencesModal);
     $("ref-modal-backdrop").addEventListener("click", closeReferencesModal);
 
+    $("btn-open-family-modal").addEventListener("click", openFamilyModal);
+    $("btn-close-family-modal").addEventListener("click", closeFamilyModal);
+    $("family-modal-backdrop").addEventListener("click", closeFamilyModal);
+    $("btn-speak-summary").addEventListener("click", toggleSpeakSummary);
+    $("btn-copy-family-summary").addEventListener("click", () => {
+      const text = $("family-summary-text").textContent || "";
+      copyWithFeedback(text, $("btn-copy-family-summary"));
+    });
+
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !$("references-modal").classList.contains("hidden")) {
-        closeReferencesModal();
+      if (e.key === "Escape") {
+        if (!$("family-modal").classList.contains("hidden")) closeFamilyModal();
+        if (!$("references-modal").classList.contains("hidden")) closeReferencesModal();
       }
     });
 

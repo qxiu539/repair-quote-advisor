@@ -117,6 +117,7 @@ class AssessmentResponse(BaseModel):
     abnormal_item_scripts: list[str]
     negotiate_questions: list[str]
     acceptance_checklist: list[str]
+    family_summary: str = ""
     replace_reference: Optional[ReplaceReference] = None
 
 

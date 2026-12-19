@@ -1213,10 +1213,120 @@ input[type="number"] {
   align-items: stretch;
 }
 
-.item-fields {
+.item-simple-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.item-pair-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.quick-picker-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.picker-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.picker-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.picker-hint {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.big-pills {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.big-pill {
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--ink-secondary);
+  border-radius: var(--radius-sm);
+  padding: 9px 6px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.big-pill:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.big-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.price-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.price-input-row input {
+  width: 140px;
+  flex-shrink: 0;
+}
+
+.price-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.age-pill.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.advanced-fields {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.advanced-fields summary {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.advanced-fields summary:hover {
+  color: var(--accent);
+}
+
+.advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
 }
 
 .depreciation-card {
@@ -1526,6 +1636,68 @@ input[type="number"] {
   color: var(--ink-secondary);
 }
 
+.family-share-bar {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.family-share-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.family-share-copy strong {
+  font-size: 14px;
+  color: var(--accent);
+}
+
+.family-share-copy span {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.modal-panel-sm {
+  width: min(620px, 100%);
+}
+
+.family-preview-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  max-height: 52vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.family-summary-pre {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 15.5px;
+  line-height: 1.75;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.family-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
 /* ==================== 4. Scripts & Checklist ==================== */
 .action-columns {
   display: grid;
@@ -1816,9 +1988,14 @@ input[type="number"] {
     padding: 18px 16px;
   }
 
-  .item-fields,
+  .item-pair-row,
+  .advanced-grid,
   .verdict-metrics {
     grid-template-columns: 1fr;
+  }
+
+  .big-pills {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .brand-sub {

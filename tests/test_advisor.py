@@ -86,6 +86,8 @@ def test_demo_case_1_ac_replace_exact_numbers(test_client: TestClient):
     assert "加氟" in joined_scripts and "200" in joined_scripts and "400" in joined_scripts
     assert "高空作业" in joined_scripts and "100" in joined_scripts and "200" in joined_scripts
     assert len(result.acceptance_checklist) >= 4
+    assert "建议换新" in result.family_summary
+    assert "1200" in result.family_summary and "1400" in result.family_summary and "500" in result.family_summary
 
 
 def test_demo_case_2_washer_repair_exact_numbers(test_client: TestClient):

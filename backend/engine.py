@@ -340,50 +340,76 @@ def build_scripts_and_checklist(
     decision: DecisionResult,
     depreciation: DepreciationResult,
     category: str,
-) -> tuple[list[str], list[str], list[str]]:
-    """Template-assemble negotiation scripts and category checklist without LLM hallucination."""
+    item_name: str,
+) -> tuple[list[str], list[str], list[str], str]:
+    """Template-assemble spoken negotiation scripts, checklist, and WeChat family summary."""
     abnormal_scripts: list[str] = []
 
     for qi in quote_items:
         if qi.verdict == "suspicious" and qi.ref_range is not None:
-            qty_note = f"（数量 {qi.quantity:g}）" if qi.quantity != 1 else ""
+            qty_note = f"（{qi.quantity:g} 份）" if qi.quantity != 1 else ""
             abnormal_scripts.append(
-                f"关于「{qi.name}」{qty_note}：您这边报价 ¥{_fmt_rmb(qi.amount)}，"
-                f"我查到同品类公开维修参考区间一般在 ¥{_fmt_rmb(qi.ref_range.low)}–¥{_fmt_rmb(qi.ref_range.high)}"
-                f"（当前偏高约 ¥{_fmt_rmb(qi.overpay)}）。能说明一下这项费用的材料与工时构成，看看有没有按标准区间调整的空间吗？"
+                f"师傅，「{qi.name}」{qty_note}您报 ¥{_fmt_rmb(qi.amount)}，我打听了下平时一般就 "
+                f"¥{_fmt_rmb(qi.ref_range.low)}–¥{_fmt_rmb(qi.ref_range.high)}（多出来约 ¥{_fmt_rmb(qi.overpay)}）。"
+                f"您跟我说说贵在啥配件还是工时上？能不能按正常行情算？"
             )
         elif qi.verdict == "unknown":
             abnormal_scripts.append(
-                f"关于「{qi.name}」（待核实）：这项报价 ¥{_fmt_rmb(qi.amount)} 我手头没有查到通用参考区间，"
-                f"麻烦您写明具体更换的配件型号、收费标准，以及是否必须现在一起做。"
+                f"师傅，「{qi.name}」这项报 ¥{_fmt_rmb(qi.amount)}，我手头没查到常见参考价（待核实），"
+                f"您帮忙写清楚具体换什么型号的配件，这项必须现在一起做吗？"
             )
 
     conclusion_questions: list[str] = []
     if decision.suggestion == "replace":
         conclusion_questions = [
-            f"这台{category}估算残值大约 ¥{_fmt_rmb(depreciation.residual_value)}，"
-            f"现在修要 ¥{_fmt_rmb(decision.total_quote_amount)}，如果我这次不修只结检测费，上门费具体是多少？",
-            "这次修完后，核心部件还能保证稳定使用多久？如果短期内再次出现同样故障，怎么保修？",
-            "报价单里的费用哪些是必做项、哪些是可选项目？能否分开列出配件费和人工费？",
+            f"师傅，我算了下这台{category}现在大概也就值 ¥{_fmt_rmb(depreciation.residual_value)}，"
+            f"修一下要 ¥{_fmt_rmb(decision.total_quote_amount)} 实在不太划算。要是这次先不修，只结上门检测费是多少钱？",
+            "这台机器用了不少年了，修完核心部件还能保用多久？万一过俩月又出同样毛病怎么算？",
+            "单子上这几项里，哪些是必须修的、哪些可以不做？麻烦把配件费和手工费分开写一下。",
         ]
     elif decision.suggestion == "negotiate":
         conclusion_questions = [
-            f"这台{category}我预算控制在残值 30% 以内（大约 ¥{_fmt_rmb(decision.target_negotiate_price)}），"
-            f"如果只处理最关键的故障项，总价能不能压到 ¥{_fmt_rmb(decision.target_negotiate_price)} 左右？",
-            "报价里的配件是原厂件还是通用副厂件？不同档次配件的差价和质保期分别是多少？",
-            "确认维修后，除了报价单上的这几项，后面还会不会新增打压、耗材或拆装等附加费用？",
+            f"师傅，这台{category}我预算想压在 ¥{_fmt_rmb(decision.target_negotiate_price)} 以内（残值的三成），"
+            f"要是只处理最关键的毛病，总价能不能按这个数商量一下？",
+            "您要换的配件是原厂的还是副厂通用的？差价大概多少、分别保修几个月？",
+            "咱们谈好这个价之后，修的过程里不会再临时加打压费、耗材费这些了吧？",
         ]
     else:
         conclusion_questions = [
-            f"我这边准备修这台{category}，麻烦确认一下总价 ¥{_fmt_rmb(decision.total_quote_amount)} 就是最终一口价，修好前不会再加收其他费用吧？",
-            "本次更换的配件和人工分别保修多久？能否开具写明项目明细、金额和质保期的纸质或电子凭证？",
-            "更换下来的旧配件可以留给我核对一下吗？修完后麻烦现场试机并带我确认各项运行正常。",
+            f"师傅，那咱们就修，先说好 ¥{_fmt_rmb(decision.total_quote_amount)} 就是全包一口价，修好前不会再加收别的费用吧？",
+            "换完的配件和人工分别保修多久？麻烦您开个写明项目、金额和保修期的收据或电子凭证。",
+            "换下来的旧件麻烦留给我看一眼，修好后咱们当场开机试一遍，确认没问题再结账。",
         ]
 
-    # Combine abnormal item scripts + conclusion questions for the spec `negotiate_questions` field
     negotiate_questions = abnormal_scripts + conclusion_questions
     checklist = list(CATEGORY_ACCEPTANCE_CHECKLIST.get(category, []))
-    return abnormal_scripts, negotiate_questions, checklist
+
+    # Build plain-Chinese WeChat summary for forwarding to parents / family
+    summary_lines = [
+        f"【家电维修核价：{decision.suggestion_label}】",
+        f"设备：{item_name}（约用了 {depreciation.age_years:g} 年，估算残值约 ¥{_fmt_rmb(depreciation.residual_value)}）",
+        f"师傅总报价：¥{_fmt_rmb(decision.total_quote_amount)}（占残值 {decision.repair_to_residual_percent}%）",
+    ]
+    suspicious_items = [
+        qi for qi in quote_items if qi.verdict == "suspicious" and qi.ref_range is not None
+    ]
+    if suspicious_items:
+        summary_lines.append(
+            f"\n这几项报贵了（按高值算多报约 ¥{_fmt_rmb(decision.estimated_overpay)}）："
+        )
+        for qi in suspicious_items:
+            summary_lines.append(
+                f"· {qi.name}：报 ¥{_fmt_rmb(qi.amount)}（常见 ¥{_fmt_rmb(qi.ref_range.low)}–¥{_fmt_rmb(qi.ref_range.high)}，偏高 ¥{_fmt_rmb(qi.overpay)}）"
+            )
+    else:
+        summary_lines.append("\n各项报价未发现明显高于常见区间。")
+
+    summary_lines.append("\n可以直接照着问师傅：")
+    for idx, q in enumerate(negotiate_questions[:3], start=1):
+        summary_lines.append(f"{idx}. {q}")
+
+    family_summary = "\n".join(summary_lines)
+    return abnormal_scripts, negotiate_questions, checklist, family_summary
 
 
 def run_assessment(
@@ -409,11 +435,12 @@ def run_assessment(
         depreciation=depreciation,
         category=item.category,
     )
-    abnormal_scripts, negotiate_questions, checklist = build_scripts_and_checklist(
+    abnormal_scripts, negotiate_questions, checklist, family_summary = build_scripts_and_checklist(
         quote_items=evaluated_items,
         decision=decision,
         depreciation=depreciation,
         category=item.category,
+        item_name=item.name,
     )
 
     replace_ref_raw = CATEGORY_REPLACE_REFERENCE.get(item.category)
@@ -451,5 +478,6 @@ def run_assessment(
         abnormal_item_scripts=abnormal_scripts,
         negotiate_questions=negotiate_questions,
         acceptance_checklist=checklist,
+        family_summary=family_summary,
         replace_reference=replace_ref,
     )
