@@ -74,10 +74,12 @@
     if (page === "result") {
       $("upload-page").classList.add("hidden");
       $("result-page").classList.remove("hidden");
+      $("mobile-sticky-bar").classList.remove("hidden");
       if (hashOverride) syncUrlHash(hashOverride);
       window.scrollTo({ top: 0 });
     } else {
       $("result-page").classList.add("hidden");
+      $("mobile-sticky-bar").classList.add("hidden");
       $("upload-page").classList.remove("hidden");
       syncUrlHash("#upload");
       loadRecords();
@@ -413,24 +415,24 @@
       else if (isLowConf) tr.classList.add("row-low-conf");
 
       tr.innerHTML = `
-        <td>
+        <td data-col="name">
           <input type="text" class="cell-input" aria-label="收费项目名称" data-field="name" data-idx="${idx}" value="${escapeHtml(qi.name)}" placeholder="输入项目名…" autocomplete="off" />
         </td>
-        <td>
-          <input type="text" class="cell-input" aria-label="备注说明" data-field="description" data-idx="${idx}" value="${escapeHtml(qi.description)}" placeholder="可选…" autocomplete="off" />
+        <td data-col="desc">
+          <input type="text" class="cell-input" aria-label="备注说明" data-field="description" data-idx="${idx}" value="${escapeHtml(qi.description)}" placeholder="可选备注…" autocomplete="off" />
         </td>
-        <td>
+        <td data-col="qty">
           <input type="number" class="cell-input is-num" aria-label="数量" min="0.1" step="0.5" inputmode="decimal" data-field="quantity" data-idx="${idx}" value="${qi.quantity}" autocomplete="off" />
         </td>
-        <td>
+        <td data-col="unit">
           <input type="number" class="cell-input is-num ${isMissing ? "is-missing" : ""}" aria-label="单价" min="0" step="10" inputmode="decimal" data-field="unit_price" data-idx="${idx}" value="${qi.unit_price}" placeholder="待填" autocomplete="off" />
         </td>
-        <td>
+        <td data-col="amount">
           <input type="number" class="cell-input is-num ${isMissing ? "is-missing" : ""}" aria-label="金额" min="0" step="10" inputmode="decimal" data-field="amount" data-idx="${idx}" value="${qi.amount}" placeholder="待补录" autocomplete="off" />
         </td>
-        <td>${buildRangeCellHtml(ev, qi.amount)}</td>
-        <td>${buildVerdictCellHtml(qi, ev)}</td>
-        <td>
+        <td data-col="range">${buildRangeCellHtml(ev, qi.amount)}</td>
+        <td data-col="verdict">${buildVerdictCellHtml(qi, ev)}</td>
+        <td data-col="remove">
           <button type="button" class="btn-icon" data-remove-idx="${idx}" aria-label="删除「${escapeHtml(qi.name || "此报价项")}」">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="18" y1="6" x2="6" y2="18"/>
@@ -633,6 +635,15 @@
     $("kpi-percent").textContent = `${decision.repair_to_residual_percent}%`;
     $("kpi-overpay").textContent = formatMoney(decision.estimated_overpay);
     $("kpi-overpay-card").classList.toggle("has-overpay", decision.estimated_overpay > 0);
+
+    // Mobile sticky verdict bar
+    const msb = $("mobile-sticky-bar");
+    msb.classList.remove("tone-replace", "tone-negotiate", "tone-repair");
+    msb.classList.add(`tone-${decision.suggestion}`);
+    $("msb-verdict").textContent = decision.suggestion_label;
+    $("msb-ratio").textContent = `${decision.repair_to_residual_percent}%`;
+    const overpayPart = decision.estimated_overpay > 0 ? ` · 多花 ${formatMoney(decision.estimated_overpay)}` : "";
+    $("msb-sub").textContent = `报价 ${formatMoney(decision.total_quote_amount)} · 残值 ${formatMoney(depreciation.residual_value)}${overpayPart}`;
 
     // Ruler needle
     const clampedPct = Math.max(0, Math.min(100, decision.repair_to_residual_percent));
@@ -989,15 +1000,24 @@
       showToast(state.demoMode ? "已切到演示模式" : "已切到 AI 识别模式");
     });
 
-    // Dropzone
+    // Dropzone & mobile camera input
     const dropzone = $("dropzone");
     const fileInput = $("quote-file-input");
+    const cameraInput = $("quote-camera-input");
     fileInput.addEventListener("change", (e) => {
       if (e.target.files && e.target.files[0]) {
         uploadQuoteFile(e.target.files[0]);
         fileInput.value = "";
       }
     });
+    if (cameraInput) {
+      cameraInput.addEventListener("change", (e) => {
+        if (e.target.files && e.target.files[0]) {
+          uploadQuoteFile(e.target.files[0]);
+          cameraInput.value = "";
+        }
+      });
+    }
     dropzone.addEventListener("dragover", (e) => {
       e.preventDefault();
       dropzone.classList.add("dragover");
@@ -1118,6 +1138,10 @@
     $("ref-modal-backdrop").addEventListener("click", closeReferencesModal);
 
     $("btn-open-family-modal").addEventListener("click", openFamilyModal);
+    $("msb-share-btn").addEventListener("click", openFamilyModal);
+    $("msb-jump-decision").addEventListener("click", () => {
+      $("decision-section").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
     $("btn-close-family-modal").addEventListener("click", closeFamilyModal);
     $("family-modal-backdrop").addEventListener("click", closeFamilyModal);
     $("btn-speak-summary").addEventListener("click", toggleSpeakSummary);

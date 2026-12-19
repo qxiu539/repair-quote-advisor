@@ -39,7 +39,8 @@
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
             <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
           </svg>
-          <span>参考价目表</span>
+          <span class="label-desktop">参考价目表</span>
+          <span class="label-mobile">价目表</span>
         </button>
       </div>
     </div>
@@ -65,6 +66,19 @@
           </div>
 
           <div id="panel-upload" class="entry-panel" role="tabpanel" aria-labelledby="tab-upload">
+            <div class="mobile-camera-cta">
+              <label class="btn btn-primary btn-block btn-lg" for="quote-camera-input">
+                <input type="file" id="quote-camera-input" accept="image/*" capture="environment" hidden />
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                  <circle cx="12" cy="13" r="4"/>
+                </svg>
+                <span>直接拍照核价</span>
+              </label>
+              <label class="btn btn-outline btn-block" for="quote-file-input">
+                <span>从手机相册选报价单</span>
+              </label>
+            </div>
             <label class="dropzone" id="dropzone" for="quote-file-input">
               <input type="file" id="quote-file-input" accept="image/png,image/jpeg,image/webp" hidden />
               <span class="dropzone-icon" aria-hidden="true">
@@ -518,6 +532,17 @@
         </button>
       </div>
     </div>
+  </div>
+
+  <div id="mobile-sticky-bar" class="mobile-sticky-bar hidden" aria-label="快速结论栏">
+    <div class="msb-left" id="msb-jump-decision" role="button" tabindex="0">
+      <div class="msb-top">
+        <strong id="msb-verdict">--</strong>
+        <span class="msb-ratio num" id="msb-ratio">--%</span>
+      </div>
+      <div class="msb-sub num" id="msb-sub">报价 -- · 残值 --</div>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" id="msb-share-btn">发微信</button>
   </div>
 
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
