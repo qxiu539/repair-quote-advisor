@@ -1,0 +1,17 @@
+# Python & virtualenvs
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local runtime state & secrets
+.env
+backend/repair_advisor.db
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# OS & editors
+.DS_Store
+.vscode/
+.idea/
