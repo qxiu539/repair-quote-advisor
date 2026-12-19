@@ -3,358 +3,417 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>维修报价核查与物品残值决策</title>
+  <meta name="theme-color" content="#f7f7f5" />
+  <title>明价单 · 家电维修核价与残值决策</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+
   <header class="topbar">
     <div class="container topbar-inner">
-      <div class="brand" id="brand-home" role="button" tabindex="0">
-        <span class="brand-mark">修</span>
-        <div>
-          <div class="brand-title">维修报价核查与残值决策</div>
-          <div class="brand-sub">固定公式 + 本地参考价｜可解释、可复现</div>
-        </div>
-      </div>
+      <button type="button" class="brand" id="brand-home" aria-label="返回首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2V3z"/>
+            <path d="M8 8h8"/>
+            <path d="M8 12h5"/>
+            <path d="M15.5 13.5l1.5 1.5 3-3"/>
+          </svg>
+        </span>
+        <span class="brand-copy">
+          <span class="brand-title">明价单</span>
+          <span class="brand-sub">家电维修报价核查与残值决策</span>
+        </span>
+      </button>
 
       <div class="topbar-actions">
-        <label class="demo-toggle" title="开启后读取预置识别结果，断网也可 1 秒出结果">
+        <label class="mode-switch" for="demo-mode-toggle" title="开启演示模式后将直接读取预置报价单结果">
           <input type="checkbox" id="demo-mode-toggle" checked />
-          <span class="toggle-track"></span>
-          <span class="toggle-text" id="demo-mode-label">演示模式：开</span>
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="switch-label" id="demo-mode-label">演示模式</span>
         </label>
-        <button type="button" class="btn btn-ghost" id="btn-open-references">
-          参考价目表
+
+        <button type="button" class="btn btn-outline btn-sm" id="btn-open-references">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+          <span>参考价目表</span>
         </button>
       </div>
     </div>
   </header>
 
-  <main class="container main-content">
+  <main id="main-content" class="container main-content">
     <!-- ==================== 页面一：上传页 ==================== -->
-    <section id="upload-page" class="page-view">
-      <div class="hero-card">
-        <div class="hero-kicker">AI + 生活服务 · 透明消费助手</div>
-        <h1 class="hero-title">拍一张维修报价单，3 秒看清贵不贵、值不值得修</h1>
-        <p class="hero-desc">
-          逐项对照本地参考价格区间、按使用年限估算电器残值，把维修报价与残值放在一起给出
-          <strong>建议修 / 先砍价再修 / 建议换新</strong> 结论，并生成可直接拿去问师傅的话术与验收清单。
-        </p>
-      </div>
+    <section id="upload-page" class="page-view" aria-label="上传报价单">
+      <div class="workbench-hero">
+        <div class="workbench-left">
+          <h1 class="hero-headline">维修报价贵不贵，<br />这台家电还值不值得修？</h1>
+          <p class="hero-lead">
+            上传上门维修报价单，逐项对照公开参考价、按使用年限估算当前残值，给你清晰的修、砍价或换新判断，以及能直接向师傅核实的问法。
+          </p>
 
-      <section class="panel">
-        <div class="panel-header">
-          <div>
-            <h2>一键体验演示样例</h2>
-            <p class="panel-sub">预置三组典型案例（每步不超过两次点击），涵盖建议换新、建议修与字迹模糊切换手动录入</p>
-          </div>
-          <span class="pill pill-info">断网可用 · &lt; 1 秒响应</span>
-        </div>
-        <div id="preset-grid" class="preset-grid"></div>
-      </section>
-
-      <div class="upload-split">
-        <section class="panel upload-panel">
-          <div class="panel-header">
-            <div>
-              <h2>上传维修报价单图片</h2>
-              <p class="panel-sub">支持 JPG / PNG / WebP，AI 仅提取项目与金额，不参与最终判断</p>
-            </div>
-          </div>
-
-          <label class="dropzone" id="dropzone" for="quote-file-input">
-            <input type="file" id="quote-file-input" accept="image/png,image/jpeg,image/webp" hidden />
-            <div class="dropzone-icon">📄</div>
-            <div class="dropzone-title">点击选择或拖拽报价单图片到这里</div>
-            <div class="dropzone-hint" id="dropzone-hint">
-              当前为演示模式：上传任意样例图即秒出对应识别结果
-            </div>
-          </label>
-
-          <div id="upload-status" class="status-banner hidden"></div>
-        </section>
-
-        <section class="panel manual-panel">
-          <div class="panel-header">
-            <div>
-              <h2>或直接手动录入</h2>
-              <p class="panel-sub">报价单字迹模糊、或师傅口头报价时，不经过识别直接进入核价与残值决策</p>
-            </div>
-          </div>
-          <div class="manual-quick-body">
-            <div class="field-row">
-              <label for="quick-category">选择电器品类</label>
-              <select id="quick-category">
-                <option value="空调">空调（默认寿命 10 年）</option>
-                <option value="洗衣机">洗衣机（默认寿命 10 年）</option>
-                <option value="热水器">热水器（默认寿命 8 年）</option>
-                <option value="冰箱">冰箱（默认寿命 12 年）</option>
-                <option value="油烟机">油烟机（默认寿命 8 年）</option>
-              </select>
-            </div>
-            <p class="manual-tip">
-              进入结果页后可自由增删报价项目、调整购买日期和价格，任何修改都会立即重算结论。
-            </p>
-            <button type="button" class="btn btn-primary btn-block" id="btn-manual-start">
-              手动录入报价并评估
+          <div class="entry-tabs" role="tablist" aria-label="录入方式">
+            <button type="button" class="entry-tab active" id="tab-upload" role="tab" aria-selected="true" aria-controls="panel-upload">
+              拍照 / 上传报价单
+            </button>
+            <button type="button" class="entry-tab" id="tab-manual" role="tab" aria-selected="false" aria-controls="panel-manual">
+              直接手动录入
             </button>
           </div>
-        </section>
+
+          <div id="panel-upload" class="entry-panel" role="tabpanel" aria-labelledby="tab-upload">
+            <label class="dropzone" id="dropzone" for="quote-file-input">
+              <input type="file" id="quote-file-input" accept="image/png,image/jpeg,image/webp" hidden />
+              <span class="dropzone-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+              </span>
+              <span class="dropzone-title">选择报价单图片，或拖到这里</span>
+              <span class="dropzone-hint" id="dropzone-hint">支持 JPG / PNG / WebP · 当前为演示模式，上传后立即返回结果</span>
+            </label>
+            <div id="upload-status" class="inline-status hidden" role="status" aria-live="polite"></div>
+          </div>
+
+          <div id="panel-manual" class="entry-panel hidden" role="tabpanel" aria-labelledby="tab-manual">
+            <div class="manual-box">
+              <div class="field">
+                <label for="quick-category">先选家电品类</label>
+                <div class="select-wrap">
+                  <select id="quick-category" name="quick_category" autocomplete="off">
+                    <option value="空调">空调（默认预期寿命 10 年）</option>
+                    <option value="洗衣机">洗衣机（默认预期寿命 10 年）</option>
+                    <option value="热水器">热水器（默认预期寿命 8 年）</option>
+                    <option value="冰箱">冰箱（默认预期寿命 12 年）</option>
+                    <option value="油烟机">油烟机（默认预期寿命 8 年）</option>
+                  </select>
+                </div>
+              </div>
+              <p class="manual-note">师傅口头报价或单据字迹模糊时，跳过识别直接填项目与购买信息。</p>
+              <button type="button" class="btn btn-primary btn-block" id="btn-manual-start">
+                进入核价与残值评估
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="workbench-right" aria-label="典型报价单样例">
+          <div class="aside-head">
+            <h2>点一张样例单直接看效果</h2>
+            <span class="aside-meta">3 组真实场景</span>
+          </div>
+          <div id="preset-list" class="preset-stack"></div>
+        </aside>
       </div>
 
-      <section class="panel">
-        <div class="panel-header">
+      <section class="ledger-section" aria-labelledby="history-heading">
+        <div class="section-bar">
           <div>
-            <h2>历史评估记录</h2>
-            <p class="panel-sub">每次评估自动保存到本地 SQLite，刷新页面后仍可查看并重新打开</p>
+            <h2 id="history-heading">历史评估记录</h2>
+            <p class="section-desc">已完成过的核价会自动留档，点击任意一条可继续修改或复查</p>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-records">刷新列表</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-records">刷新</button>
         </div>
-        <div id="records-list" class="records-list">
-          <div class="empty-state">暂无评估记录，点击上方样例或上传报价单开始。</div>
+        <div id="records-list" class="records-ledger">
+          <div class="empty-ledger">还没有评估记录。点上方任意样例单，或上传一张报价单开始核查。</div>
         </div>
       </section>
     </section>
 
     <!-- ==================== 页面二：结果页 ==================== -->
-    <section id="result-page" class="page-view hidden">
-      <div class="result-toolbar">
-        <div class="toolbar-left">
-          <button type="button" class="btn btn-ghost" id="btn-back-upload">← 返回上传页</button>
-          <span id="save-status-badge" class="pill pill-muted">未保存</span>
+    <section id="result-page" class="page-view hidden" aria-label="评估结果">
+      <nav class="result-bar" aria-label="评估页面操作">
+        <div class="result-bar-left">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-back-upload">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="19" y1="12" x2="5" y2="12"/>
+              <polyline points="12 19 5 12 12 5"/>
+            </svg>
+            <span>返回上传页</span>
+          </button>
+          <span class="bar-divider" aria-hidden="true"></span>
+          <span id="save-status-badge" class="status-tag" role="status" aria-live="polite">未保存</span>
         </div>
-        <div class="toolbar-right">
-          <button type="button" class="btn btn-chip" data-quick-preset="ac_replace">切到案例一：空调换新</button>
-          <button type="button" class="btn btn-chip" data-quick-preset="washer_repair">切到案例二：洗衣机维修</button>
-          <button type="button" class="btn btn-chip" data-quick-preset="blurry_quote">案例三：模糊手动</button>
-          <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-toggle-image">查看原图</button>
-        </div>
-      </div>
 
-      <div id="parse-warning-banner" class="warning-banner hidden">
-        <div class="warning-content">
-          <strong id="parse-warning-title">识别置信度提示</strong>
+        <div class="result-bar-right">
+          <div class="segmented" role="group" aria-label="切换演示案例">
+            <button type="button" class="seg-btn" data-quick-preset="ac_replace">空调换新</button>
+            <button type="button" class="seg-btn" data-quick-preset="washer_repair">洗衣机维修</button>
+            <button type="button" class="seg-btn" data-quick-preset="blurry_quote">模糊手写</button>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm hidden" id="btn-toggle-image">查看原图</button>
+        </div>
+      </nav>
+
+      <div id="parse-warning-banner" class="alert-strip hidden" role="alert">
+        <div class="alert-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </div>
+        <div class="alert-body">
+          <strong>部分项目识别置信度偏低或金额为空</strong>
           <p id="parse-warning-text"></p>
         </div>
-        <button type="button" class="btn btn-warning btn-sm" id="btn-switch-manual-clean">
-          切换为手动录入
-        </button>
+        <button type="button" class="btn btn-amber btn-sm" id="btn-switch-manual-clean">切换手动录入</button>
       </div>
 
-      <div id="raw-image-panel" class="panel image-preview-panel hidden">
-        <div class="panel-header">
-          <h3>报价单原图</h3>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-close-image">收起原图</button>
+      <div id="raw-image-panel" class="image-drawer hidden">
+        <div class="drawer-head">
+          <span>报价单原图对照</span>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-close-image">收起</button>
         </div>
-        <div class="image-preview-wrap">
-          <img id="raw-image-preview" src="" alt="上传的报价单原图" />
+        <div class="drawer-body">
+          <img id="raw-image-preview" src="" alt="上传的维修报价单原图" width="380" height="480" />
         </div>
       </div>
 
       <!-- 1. 报价项表格 -->
-      <section class="panel" id="quote-section">
-        <div class="panel-header">
+      <section class="sheet" id="quote-section" aria-labelledby="heading-quote">
+        <div class="sheet-head">
           <div>
-            <h2>1. 报价项核查表</h2>
-            <p class="panel-sub">所有识别字段均可直接修改，超出本地参考区间高值的单项自动标红，修改后结论立即重算</p>
+            <div class="step-tag">第一步 · 逐项核价</div>
+            <h2 id="heading-quote">报价项明细与参考区间</h2>
+            <p class="sheet-sub">表格内所有字段都可以直接点选修改，改完自动重算下方残值与结论</p>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-add-line-item">+ 添加报价项</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-add-line-item">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span>添加项目</span>
+          </button>
         </div>
 
-        <div class="table-scroll">
-          <table class="quote-table">
+        <div class="table-wrap">
+          <table class="audit-table">
             <thead>
               <tr>
-                <th style="min-width: 150px;">项目名称</th>
-                <th style="min-width: 140px;">补充说明</th>
-                <th style="width: 78px;">数量</th>
-                <th style="width: 100px;">单价 (¥)</th>
-                <th style="width: 108px;">金额 (¥)</th>
-                <th style="min-width: 155px;">参考区间</th>
-                <th style="min-width: 145px;">核查结果</th>
-                <th style="width: 56px;">操作</th>
+                <th style="min-width: 148px;">收费项目</th>
+                <th style="min-width: 132px;">备注说明</th>
+                <th class="col-num" style="width: 72px;">数量</th>
+                <th class="col-num" style="width: 96px;">单价 (¥)</th>
+                <th class="col-num" style="width: 102px;">金额 (¥)</th>
+                <th style="min-width: 196px;">参考区间与价位位置</th>
+                <th style="min-width: 122px;">核查判定</th>
+                <th style="width: 44px;"><span class="sr-only">删除</span></th>
               </tr>
             </thead>
             <tbody id="quote-items-tbody"></tbody>
           </table>
         </div>
 
-        <div class="quote-footer">
-          <div class="quote-footer-note">
-            未命中参考表的项目显示「待核实」，系统绝不编造价格区间。
-          </div>
-          <div class="quote-totals">
-            <div class="total-box">
-              <span class="total-label">报价合计</span>
-              <strong class="total-value" id="quote-total-display">¥0</strong>
+        <div class="sheet-foot">
+          <p class="foot-note">未收录到参考价目表的项目标为「待核实」，系统不会编造价格区间。</p>
+          <div class="foot-totals">
+            <div class="total-pair">
+              <span class="total-k">整单报价合计</span>
+              <strong class="total-v num" id="quote-total-display">¥0</strong>
             </div>
-            <div class="total-box overpay-box" id="overpay-summary-box">
-              <span class="total-label">预估多花（按高值计）</span>
-              <strong class="total-value" id="quote-overpay-display">¥0</strong>
+            <div class="total-pair overpay-pair" id="overpay-summary-box">
+              <span class="total-k">超出高值合计（预估多花）</span>
+              <strong class="total-v num" id="quote-overpay-display">¥0</strong>
             </div>
           </div>
         </div>
       </section>
 
       <!-- 2. 物品卡 -->
-      <section class="panel" id="item-section">
-        <div class="panel-header">
+      <section class="sheet" id="item-section" aria-labelledby="heading-item">
+        <div class="sheet-head">
           <div>
-            <h2>2. 物品卡与残值估算</h2>
-            <p class="panel-sub">采用直线折旧公式估算当前残值，修改任一字段将即时更新折旧与结论</p>
+            <div class="step-tag">第二步 · 残值估算</div>
+            <h2 id="heading-item">电器信息与直线折旧</h2>
+            <p class="sheet-sub">根据购买价、已用年限与预期寿命估算当前残值</p>
           </div>
-          <div class="quick-age-group">
-            <span class="quick-age-label">快速设置已用年限：</span>
-            <button type="button" class="btn btn-chip btn-xs" data-set-age="2">2 年</button>
-            <button type="button" class="btn btn-chip btn-xs" data-set-age="4">4 年</button>
-            <button type="button" class="btn btn-chip btn-xs" data-set-age="6">6 年</button>
-            <button type="button" class="btn btn-chip btn-xs" data-set-age="8">8 年</button>
-          </div>
-        </div>
-
-        <div class="item-form-grid">
-          <div class="field">
-            <label for="item-category">品类</label>
-            <select id="item-category">
-              <option value="空调">空调</option>
-              <option value="洗衣机">洗衣机</option>
-              <option value="热水器">热水器</option>
-              <option value="冰箱">冰箱</option>
-              <option value="油烟机">油烟机</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="item-name">物品名称</label>
-            <input type="text" id="item-name" placeholder="例如：客厅 1.5 匹变频空调" />
-          </div>
-          <div class="field">
-            <label for="item-price">购买价 (¥)</label>
-            <input type="number" id="item-price" min="1" step="10" />
-          </div>
-          <div class="field">
-            <label for="item-date">购买日期</label>
-            <input type="date" id="item-date" />
-          </div>
-          <div class="field">
-            <label for="item-life">预期寿命 (年)</label>
-            <input type="number" id="item-life" min="1" max="30" step="0.5" />
-          </div>
-          <div class="field">
-            <label for="item-repairs">历史维修次数（选填）</label>
-            <input type="number" id="item-repairs" min="0" step="1" value="0" />
+          <div class="age-presets" role="group" aria-label="快捷设置已用年限">
+            <span class="age-presets-label">已用年限</span>
+            <button type="button" class="age-pill" data-set-age="2">2年</button>
+            <button type="button" class="age-pill" data-set-age="4">4年</button>
+            <button type="button" class="age-pill" data-set-age="6">6年</button>
+            <button type="button" class="age-pill" data-set-age="8">8年</button>
           </div>
         </div>
 
-        <div class="depreciation-strip">
-          <div class="dep-metric">
-            <span class="dep-label">已使用年数</span>
-            <strong class="dep-value" id="dep-age">--</strong>
-          </div>
-          <div class="dep-metric highlight">
-            <span class="dep-label">估算残值</span>
-            <strong class="dep-value" id="dep-residual">--</strong>
-          </div>
-          <div class="dep-metric">
-            <span class="dep-label">剩余预期寿命</span>
-            <strong class="dep-value" id="dep-remaining">--</strong>
-          </div>
-          <div class="dep-bar-wrap">
-            <div class="dep-bar-labels">
-              <span>寿命进度</span>
-              <span id="dep-bar-text">--</span>
+        <div class="item-layout">
+          <div class="item-fields">
+            <div class="field">
+              <label for="item-category">品类</label>
+              <div class="select-wrap">
+                <select id="item-category" name="category" autocomplete="off">
+                  <option value="空调">空调</option>
+                  <option value="洗衣机">洗衣机</option>
+                  <option value="热水器">热水器</option>
+                  <option value="冰箱">冰箱</option>
+                  <option value="油烟机">油烟机</option>
+                </select>
+              </div>
             </div>
-            <div class="dep-bar-track">
-              <div class="dep-bar-fill" id="dep-bar-fill" style="width: 0%;"></div>
+            <div class="field">
+              <label for="item-name">物品名称</label>
+              <input type="text" id="item-name" name="item_name" autocomplete="off" placeholder="如：客厅 1.5 匹变频空调…" />
             </div>
+            <div class="field">
+              <label for="item-price">购买价 (¥)</label>
+              <input type="number" id="item-price" name="purchase_price" inputmode="decimal" min="1" step="10" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="item-date">购买日期</label>
+              <input type="date" id="item-date" name="purchase_date" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="item-life">预期寿命 (年)</label>
+              <input type="number" id="item-life" name="expected_life_years" inputmode="decimal" min="1" max="30" step="0.5" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="item-repairs">历史维修次数（选填）</label>
+              <input type="number" id="item-repairs" name="repair_count" inputmode="numeric" min="0" step="1" value="0" autocomplete="off" />
+            </div>
+          </div>
+
+          <div class="depreciation-card">
+            <div class="dep-top">
+              <span class="dep-kicker">当前估算残值</span>
+              <strong class="dep-hero num" id="dep-residual">--</strong>
+            </div>
+
+            <div class="dep-stats-row">
+              <div>
+                <span class="dep-sub-label">已使用</span>
+                <strong class="dep-sub-val num" id="dep-age">--</strong>
+              </div>
+              <div>
+                <span class="dep-sub-label">剩余预期寿命</span>
+                <strong class="dep-sub-val num" id="dep-remaining">--</strong>
+              </div>
+            </div>
+
+            <div class="life-meter">
+              <div class="life-meter-head">
+                <span>寿命消耗进度</span>
+                <span class="num" id="dep-bar-text">--</span>
+              </div>
+              <div class="life-meter-track">
+                <div class="life-meter-fill" id="dep-bar-fill"></div>
+              </div>
+            </div>
+
+            <p class="dep-footnote" id="dep-formula-note">
+              按直线折旧估算：购买价 × max(0.1, 1 − 使用年数 ÷ 预期寿命)，仅供参考。
+            </p>
           </div>
         </div>
-        <p class="formula-disclaimer" id="dep-formula-note">
-          残值为直线折旧估算值：购买价 × max(0.1, 1 - 使用年数 ÷ 预期寿命)，仅供参考，不代表二手回收实价。
-        </p>
       </section>
 
       <!-- 3. 结论卡 -->
-      <section class="panel decision-card" id="decision-section">
-        <div class="decision-header">
-          <div>
-            <div class="decision-eyebrow">3. 综合评估结论</div>
-            <div class="decision-title-row">
-              <h2 class="decision-verdict" id="decision-label">--</h2>
-              <span class="pill pill-rule" id="decision-rule-id">规则 --</span>
+      <section class="sheet verdict-sheet" id="decision-section" aria-labelledby="decision-label">
+        <div class="verdict-top">
+          <div class="verdict-main">
+            <div class="step-tag">第三步 · 决策结论</div>
+            <div class="verdict-heading-row">
+              <h2 class="verdict-word" id="decision-label">--</h2>
+              <span class="rule-chip num" id="decision-rule-id">规则 --</span>
+            </div>
+            <p class="verdict-reason" id="decision-reason">--</p>
+          </div>
+
+          <div class="verdict-callout">
+            <span class="callout-label">维修报价占残值</span>
+            <strong class="callout-num num" id="decision-percent">--%</strong>
+          </div>
+        </div>
+
+        <div class="verdict-metrics">
+          <div class="v-metric">
+            <span class="v-metric-label">维修报价合计</span>
+            <strong class="v-metric-value num" id="kpi-quote">--</strong>
+          </div>
+          <div class="v-metric">
+            <span class="v-metric-label">估算当前残值</span>
+            <strong class="v-metric-value num" id="kpi-residual">--</strong>
+          </div>
+          <div class="v-metric">
+            <span class="v-metric-label">报价 / 残值比</span>
+            <strong class="v-metric-value num" id="kpi-percent">--</strong>
+          </div>
+          <div class="v-metric v-metric-overpay" id="kpi-overpay-card">
+            <span class="v-metric-label">单项超标合计</span>
+            <strong class="v-metric-value num" id="kpi-overpay">--</strong>
+          </div>
+        </div>
+
+        <div class="ruler-block" aria-label="报价占残值阈值标尺">
+          <div class="ruler-track">
+            <div class="ruler-seg seg-repair" style="width: 30%;">
+              <span>≤ 30% 建议修</span>
+            </div>
+            <div class="ruler-seg seg-negotiate" style="width: 30%;">
+              <span>30%–60% 先砍价</span>
+            </div>
+            <div class="ruler-seg seg-replace" style="width: 40%;">
+              <span>≥ 60% 建议换新</span>
+            </div>
+            <div class="ruler-needle" id="gauge-marker">
+              <span class="needle-tag num" id="gauge-marker-label">0%</span>
             </div>
           </div>
-          <div class="decision-ratio-badge">
-            <span class="ratio-caption">维修报价 / 估算残值</span>
-            <strong class="ratio-big" id="decision-percent">--%</strong>
+          <div class="ruler-ticks num" aria-hidden="true">
+            <span>0%</span>
+            <span style="left: 30%;">30%</span>
+            <span style="left: 60%;">60%</span>
+            <span style="left: 100%;">100%+</span>
           </div>
         </div>
 
-        <p class="decision-reason" id="decision-reason">--</p>
-
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <span class="kpi-label">本次维修报价</span>
-            <strong class="kpi-value" id="kpi-quote">--</strong>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">估算设备残值</span>
-            <strong class="kpi-value" id="kpi-residual">--</strong>
-          </div>
-          <div class="kpi-card">
-            <span class="kpi-label">报价占残值比</span>
-            <strong class="kpi-value" id="kpi-percent">--</strong>
-          </div>
-          <div class="kpi-card kpi-overpay">
-            <span class="kpi-label">预估多花金额</span>
-            <strong class="kpi-value" id="kpi-overpay">--</strong>
-          </div>
-        </div>
-
-        <div class="threshold-gauge">
-          <div class="gauge-bar">
-            <div class="gauge-zone zone-repair" style="width: 30%;">≤30% 建议修</div>
-            <div class="gauge-zone zone-negotiate" style="width: 30%;">30%–60% 砍价</div>
-            <div class="gauge-zone zone-replace" style="width: 40%;">≥60% 建议换新</div>
-            <div class="gauge-marker" id="gauge-marker" style="left: 0%;">
-              <span class="gauge-marker-label" id="gauge-marker-label">0%</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="replace-ref-bar" id="replace-ref-bar"></div>
+        <div class="replace-benchmark" id="replace-ref-bar"></div>
       </section>
 
       <!-- 4. 话术与验收清单 -->
-      <section class="panel" id="scripts-section">
-        <div class="panel-header">
+      <section class="sheet" id="scripts-section" aria-labelledby="heading-scripts">
+        <div class="sheet-head">
           <div>
-            <h2>4. 向师傅核实的话术与验收清单</h2>
-            <p class="panel-sub">由本地模板结合具体项目名和参考区间拼装，杜绝模型编造价格</p>
+            <div class="step-tag">第四步 · 现场沟通与验收</div>
+            <h2 id="heading-scripts">向师傅核实的问法与验收清单</h2>
+            <p class="sheet-sub">结合报价明细与参考区间自动拼装，不含编造价格，可直接复制使用</p>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-all-scripts">
-            一键复制全部话术
+          <button type="button" class="btn btn-outline btn-sm" id="btn-copy-all-scripts">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+            <span>复制全部话术</span>
           </button>
         </div>
 
-        <div class="scripts-grid">
-          <div class="script-column">
-            <div class="sub-block">
+        <div class="action-columns">
+          <div class="scripts-col">
+            <div class="script-group">
               <h3>异常与待核实项问法</h3>
-              <ul id="abnormal-scripts-list" class="script-list"></ul>
+              <ul id="abnormal-scripts-list" class="dialogue-list"></ul>
             </div>
 
-            <div class="sub-block">
-              <h3>结合结论的沟通问题</h3>
-              <ul id="conclusion-scripts-list" class="script-list"></ul>
+            <div class="script-group">
+              <h3>结合当前结论确认的 3 个问题</h3>
+              <ul id="conclusion-scripts-list" class="dialogue-list"></ul>
             </div>
           </div>
 
-          <div class="checklist-column">
-            <div class="checklist-header">
+          <div class="checklist-col">
+            <div class="checklist-top">
               <h3 id="checklist-title">现场验收清单</h3>
-              <span class="pill pill-muted" id="checklist-progress">0 / 0 已核对</span>
+              <span class="check-counter num" id="checklist-progress">0 / 0</span>
             </div>
-            <ul id="acceptance-checklist" class="checklist"></ul>
+            <div class="check-bar-track">
+              <div class="check-bar-fill" id="checklist-bar-fill" style="width: 0%;"></div>
+            </div>
+            <ul id="acceptance-checklist" class="check-list"></ul>
           </div>
         </div>
       </section>
@@ -364,22 +423,22 @@
   <!-- 参考价目表弹窗 -->
   <div id="references-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ref-modal-title">
     <div class="modal-backdrop" id="ref-modal-backdrop"></div>
-    <div class="modal-card">
-      <div class="modal-header">
+    <div class="modal-panel">
+      <div class="modal-head">
         <div>
           <h2 id="ref-modal-title">本地参考价格表</h2>
-          <p class="panel-sub">每条均标注来源备注与更新时间，仅作消费核价参考，不代表权威行情</p>
+          <p class="sheet-sub">整理自公开维修平台常见收费区间，每条均标注来源说明与更新日期</p>
         </div>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-references">关闭</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-references" aria-label="关闭参考价目表">关闭</button>
       </div>
-      <div class="ref-filter-bar" id="ref-filter-bar"></div>
-      <div class="modal-body table-scroll">
+      <div class="filter-tabs" id="ref-filter-bar" role="tablist" aria-label="按品类筛选"></div>
+      <div class="modal-scroll">
         <table class="ref-table">
           <thead>
             <tr>
               <th>品类</th>
-              <th>项目及匹配别名</th>
-              <th>参考区间 (¥)</th>
+              <th>项目与匹配别名</th>
+              <th class="col-num">参考区间 (¥)</th>
               <th>来源备注</th>
               <th>更新日期</th>
             </tr>
@@ -390,7 +449,7 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="/static/app.js"></script>
 </body>

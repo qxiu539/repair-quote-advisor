@@ -6,6 +6,7 @@
     categories: ["空调", "洗衣机", "热水器", "冰箱", "油烟机"],
     defaultLifeYears: { 空调: 10, 洗衣机: 10, 热水器: 8, 冰箱: 12, 油烟机: 8 },
     presets: [],
+    activePresetId: null,
     currentRecordId: null,
     rawImagePath: "",
     parseWarning: null,
@@ -22,9 +23,28 @@
     assessment: null,
     recalcTimer: null,
     refFilter: "全部",
+    pendingDeleteId: null,
+    pendingDeleteTimer: null,
   };
 
   const $ = (id) => document.getElementById(id);
+
+  const moneyFmt = new Intl.NumberFormat("zh-CN", {
+    maximumFractionDigits: 2,
+  });
+
+  function formatMoney(num) {
+    if (num === null || num === undefined || Number.isNaN(Number(num))) return "¥0";
+    return `¥${moneyFmt.format(Number(num))}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
 
   function showToast(msg) {
     const el = $("toast");
@@ -32,13 +52,6 @@
     el.classList.remove("hidden");
     clearTimeout(el._timer);
     el._timer = setTimeout(() => el.classList.add("hidden"), 2400);
-  }
-
-  function formatMoney(num) {
-    if (num === null || num === undefined || Number.isNaN(Number(num))) return "¥0";
-    const n = Number(num);
-    const fixed = Number.isInteger(n) ? n.toLocaleString("zh-CN") : n.toFixed(2).replace(/\.?0+$/, "");
-    return `¥${fixed}`;
   }
 
   function yearsAgoISO(years) {
@@ -51,25 +64,39 @@
     return `${y}-${m}-${day}`;
   }
 
-  function switchPage(page) {
+  function syncUrlHash(hash) {
+    if (window.location.hash !== hash) {
+      history.replaceState(null, "", hash);
+    }
+  }
+
+  function switchPage(page, hashOverride = null) {
     if (page === "result") {
       $("upload-page").classList.add("hidden");
       $("result-page").classList.remove("hidden");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (hashOverride) syncUrlHash(hashOverride);
+      window.scrollTo({ top: 0 });
     } else {
       $("result-page").classList.add("hidden");
       $("upload-page").classList.remove("hidden");
+      syncUrlHash("#upload");
       loadRecords();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0 });
     }
   }
 
   function updateDemoModeUI() {
     $("demo-mode-toggle").checked = state.demoMode;
-    $("demo-mode-label").textContent = state.demoMode ? "演示模式：开" : "AI 识别模式";
+    $("demo-mode-label").textContent = state.demoMode ? "演示模式" : "AI 识别";
     $("dropzone-hint").textContent = state.demoMode
-      ? "当前为演示模式：上传任意样例图即 1 秒内返回预置识别结果"
-      : "当前为 AI 识别模式：调用配置的多模态视觉模型，异常时自动降级为手动录入";
+      ? "支持 JPG / PNG / WebP · 当前为演示模式，上传后立即返回预置结果"
+      : "支持 JPG / PNG / WebP · 当前为 AI 识别模式，识别异常时自动转手动录入";
+  }
+
+  function updateActivePresetButtons() {
+    document.querySelectorAll("[data-quick-preset]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.quickPreset === state.activePresetId);
+    });
   }
 
   async function loadPresets() {
@@ -81,37 +108,49 @@
       state.defaultLifeYears = data.default_life_years || state.defaultLifeYears;
       state.presets = data.presets || [];
       updateDemoModeUI();
-      renderPresetCards();
-    } catch (err) {
-      showToast("加载预置样例失败，请检查后端服务");
+      renderPresetDeck();
+    } catch {
+      showToast("加载样例失败，请检查服务是否已启动");
     }
   }
 
-  function renderPresetCards() {
-    const grid = $("preset-grid");
-    grid.innerHTML = "";
+  function renderPresetDeck() {
+    const list = $("preset-list");
+    list.innerHTML = "";
     state.presets.forEach((preset) => {
-      const card = document.createElement("div");
-      card.className = "preset-card";
-      card.innerHTML = `
-        <div class="preset-top">
-          <img class="preset-thumb" src="${preset.sample_image_url}" alt="${preset.title}" />
-          <div class="preset-meta">
-            <h3 class="preset-title">${preset.title}</h3>
-            <span class="pill pill-${preset.badge_tone}">${preset.badge}</span>
-            <p class="preset-summary">${preset.summary}</p>
-          </div>
-        </div>
-        <div class="preset-cta">点击一键识别并评估 →</div>
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "preset-btn";
+      const statsHtml = String(preset.summary || "")
+        .split("｜")
+        .map((part) => `<span class="preset-stat">${escapeHtml(part.trim())}</span>`)
+        .join("");
+      btn.innerHTML = `
+        <img class="preset-thumb" src="${escapeHtml(preset.sample_image_url)}" alt="${escapeHtml(preset.title)}报价单缩略图" width="56" height="70" />
+        <span class="preset-body">
+          <span class="preset-row-top">
+            <span class="preset-name">${escapeHtml(preset.title)}</span>
+            <span class="tag tag-${escapeHtml(preset.badge_tone)}">${escapeHtml(preset.badge)}</span>
+          </span>
+          <span class="preset-figures">${statsHtml}</span>
+        </span>
+        <span class="preset-arrow" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+        </span>
       `;
-      card.addEventListener("click", () => runPresetDemo(preset.preset_id));
-      grid.appendChild(card);
+      btn.addEventListener("click", () => runPresetDemo(preset.preset_id));
+      list.appendChild(btn);
     });
   }
 
-  async function runPresetDemo(presetId) {
+  async function runPresetDemo(presetId, { saveRecord = true } = {}) {
     const preset = state.presets.find((p) => p.preset_id === presetId);
     if (!preset) return;
+
+    state.activePresetId = presetId;
+    updateActivePresetButtons();
 
     const formData = new FormData();
     formData.append("demo_mode", "true");
@@ -120,9 +159,12 @@
     try {
       const resp = await fetch("/api/quote/parse", { method: "POST", body: formData });
       const parsed = await resp.json();
-      applyParsedQuote(parsed, preset.item);
-    } catch (err) {
-      showToast("解析样例失败，请重试");
+      applyParsedQuote(parsed, preset.item, {
+        hash: `#preset/${presetId}`,
+        saveRecord,
+      });
+    } catch {
+      showToast("样例识别失败，请重试");
     }
   }
 
@@ -130,8 +172,8 @@
     if (!file) return;
     const status = $("upload-status");
     status.textContent = state.demoMode
-      ? `正在以演示模式识别「${file.name}」...`
-      : `正在调用多模态模型识别「${file.name}」...`;
+      ? `正在识别「${file.name}」…`
+      : `正在通过多模态模型提取「${file.name}」…`;
     status.classList.remove("hidden");
 
     const formData = new FormData();
@@ -142,15 +184,17 @@
       const resp = await fetch("/api/quote/parse", { method: "POST", body: formData });
       const parsed = await resp.json();
       status.classList.add("hidden");
-      applyParsedQuote(parsed, parsed.suggested_item || null);
-    } catch (err) {
+      state.activePresetId = parsed.suggested_preset_id || null;
+      updateActivePresetButtons();
+      applyParsedQuote(parsed, parsed.suggested_item || null, { hash: "#result" });
+    } catch {
       status.classList.add("hidden");
-      showToast("识别请求失败，已切换至手动录入");
+      showToast("识别请求失败，已转为手动录入");
       startManualEntry($("quick-category").value);
     }
   }
 
-  function applyParsedQuote(parsed, suggestedItem) {
+  function applyParsedQuote(parsed, suggestedItem, { hash = "#result", saveRecord = true } = {}) {
     state.currentRecordId = null;
     state.rawImagePath = parsed.raw_image_path || "";
     state.parseWarning = parsed.warning || null;
@@ -187,9 +231,9 @@
     syncItemFormFromState();
     updateImagePreviewUI();
     updateWarningBannerUI();
-    switchPage("result");
+    switchPage("result", hash);
     renderQuoteTable();
-    triggerAssessment(true);
+    triggerAssessment(saveRecord);
   }
 
   function startManualEntry(category) {
@@ -209,6 +253,8 @@
       油烟机: 2200,
     };
 
+    state.activePresetId = null;
+    updateActivePresetButtons();
     state.currentRecordId = null;
     state.rawImagePath = "";
     state.parseWarning = null;
@@ -228,7 +274,7 @@
     syncItemFormFromState();
     updateImagePreviewUI();
     updateWarningBannerUI();
-    switchPage("result");
+    switchPage("result", "#result");
     renderQuoteTable();
     triggerAssessment(true);
   }
@@ -249,11 +295,7 @@
     if (state.rawImagePath) {
       toggleBtn.classList.remove("hidden");
       img.src = state.rawImagePath;
-      if (state.needsManualEntry) {
-        panel.classList.remove("hidden");
-      } else {
-        panel.classList.add("hidden");
-      }
+      panel.classList.toggle("hidden", !state.needsManualEntry);
     } else {
       toggleBtn.classList.add("hidden");
       panel.classList.add("hidden");
@@ -265,11 +307,62 @@
     const banner = $("parse-warning-banner");
     if (state.parseWarning || state.needsManualEntry) {
       $("parse-warning-text").textContent =
-        state.parseWarning || "检测到部分项目置信度偏低或金额为空，请补录后查看准确结论。";
+        state.parseWarning || "检测到部分项目置信度偏低或金额为空，请补填高亮单元格。";
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
     }
+  }
+
+  function buildRangeCellHtml(ev, amountVal) {
+    if (!ev || !ev.matched || !ev.ref_range) {
+      return `<span class="tag tag-unknown">待核实</span>`;
+    }
+    const { low, high, matched_alias, basis, updated_at } = ev.ref_range;
+    const amt = Number(amountVal || 0);
+    const scaleMax = Math.max(high * 1.45, amt * 1.08, 1);
+    const leftPct = Math.max(0, Math.min(96, (low / scaleMax) * 100));
+    const widthPct = Math.max(8, Math.min(100 - leftPct, ((high - low) / scaleMax) * 100));
+    const dotPct = Math.max(2, Math.min(98, (amt / scaleMax) * 100));
+    const dotClass = ev.verdict === "suspicious" ? "is-suspicious" : "is-normal";
+
+    return `
+      <div class="range-cell" title="${escapeHtml(basis)}（更新：${escapeHtml(updated_at)}）">
+        <div class="range-numbers">
+          <span class="range-span num">${formatMoney(low)}–${formatMoney(high)}</span>
+          <span class="range-alias">${escapeHtml(matched_alias)}</span>
+        </div>
+        <div class="range-meter" aria-hidden="true">
+          <div class="range-band" style="left: ${leftPct.toFixed(1)}%; width: ${widthPct.toFixed(1)}%;"></div>
+          ${amt > 0 ? `<div class="range-dot ${dotClass}" style="left: ${dotPct.toFixed(1)}%;"></div>` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  function buildVerdictCellHtml(qi, ev) {
+    const isMissing = qi.amount === "" || qi.amount === null || Number.isNaN(Number(qi.amount));
+    const lowConf = Number(qi.confidence) < 0.7;
+    let html = "";
+
+    if (isMissing) {
+      html += `<span class="tag tag-warning">待补录金额</span>`;
+    } else if (ev) {
+      if (ev.verdict === "suspicious") {
+        html += `<span class="tag tag-replace num">偏高 +${formatMoney(ev.overpay)}</span>`;
+      } else if (ev.verdict === "normal") {
+        html += `<span class="tag tag-normal">区间正常</span>`;
+      } else {
+        html += `<span class="tag tag-unknown">待核实</span>`;
+      }
+    } else {
+      html += `<span class="tag tag-neutral">待评估</span>`;
+    }
+
+    if (lowConf) {
+      html += `<span class="conf-sub num">置信度 ${Math.round(Number(qi.confidence) * 100)}%</span>`;
+    }
+    return `<div class="verdict-stack">${html}</div>`;
   }
 
   function renderQuoteTable() {
@@ -284,52 +377,36 @@
       const isSuspicious = ev && ev.verdict === "suspicious";
 
       const tr = document.createElement("tr");
-      if (isSuspicious) {
-        tr.classList.add("row-suspicious");
-      } else if (isLowConf) {
-        tr.classList.add("row-low-conf");
-      }
-
-      let refHtml = `<span class="pill pill-unknown">待核实</span>`;
-      if (ev && ev.matched && ev.ref_range) {
-        refHtml = `
-          <div class="ref-range-text">${formatMoney(ev.ref_range.low)}–${formatMoney(ev.ref_range.high)}</div>
-          <span class="ref-basis-hint" title="${ev.ref_range.basis}（更新：${ev.ref_range.updated_at}）">
-            匹配「${ev.ref_range.matched_alias}」
-          </span>
-        `;
-      }
-
-      let verdictHtml = `<span class="pill pill-muted">待计算</span>`;
-      if (isMissing) {
-        verdictHtml = `
-          <span class="pill pill-warning">金额待补录</span>
-          <span class="conf-note">置信度 ${Math.round(Number(qi.confidence) * 100)}%</span>
-        `;
-      } else if (ev) {
-        if (ev.verdict === "suspicious") {
-          verdictHtml = `<span class="pill pill-replace">偏高 +${formatMoney(ev.overpay)}</span>`;
-        } else if (ev.verdict === "normal") {
-          verdictHtml = `<span class="pill pill-normal">区间正常</span>`;
-        } else {
-          verdictHtml = `<span class="pill pill-unknown">待核实</span>`;
-        }
-        if (Number(qi.confidence) < 0.7) {
-          verdictHtml += `<span class="conf-note">低置信度 ${Math.round(Number(qi.confidence) * 100)}%</span>`;
-        }
-      }
+      if (isSuspicious) tr.classList.add("row-suspicious");
+      else if (isLowConf) tr.classList.add("row-low-conf");
 
       tr.innerHTML = `
-        <td><input type="text" data-field="name" data-idx="${idx}" value="${escapeAttr(qi.name)}" placeholder="输入维修项目名" /></td>
-        <td><input type="text" data-field="description" data-idx="${idx}" value="${escapeAttr(qi.description)}" placeholder="可选说明" /></td>
-        <td><input type="number" min="0.1" step="0.5" data-field="quantity" data-idx="${idx}" value="${qi.quantity}" /></td>
-        <td><input type="number" min="0" step="10" data-field="unit_price" data-idx="${idx}" class="${isMissing ? "input-missing" : ""}" value="${qi.unit_price}" placeholder="待填" /></td>
-        <td><input type="number" min="0" step="10" data-field="amount" data-idx="${idx}" class="${isMissing ? "input-missing" : ""}" value="${qi.amount}" placeholder="待补录" /></td>
-        <td>${refHtml}</td>
-        <td><div class="verdict-cell">${verdictHtml}</div></td>
-        <td><button type="button" class="btn-icon-danger" data-remove-idx="${idx}" title="删除此项">✕</button></td>
+        <td>
+          <input type="text" class="cell-input" aria-label="收费项目名称" data-field="name" data-idx="${idx}" value="${escapeHtml(qi.name)}" placeholder="输入项目名…" autocomplete="off" />
+        </td>
+        <td>
+          <input type="text" class="cell-input" aria-label="备注说明" data-field="description" data-idx="${idx}" value="${escapeHtml(qi.description)}" placeholder="可选…" autocomplete="off" />
+        </td>
+        <td>
+          <input type="number" class="cell-input is-num" aria-label="数量" min="0.1" step="0.5" inputmode="decimal" data-field="quantity" data-idx="${idx}" value="${qi.quantity}" autocomplete="off" />
+        </td>
+        <td>
+          <input type="number" class="cell-input is-num ${isMissing ? "is-missing" : ""}" aria-label="单价" min="0" step="10" inputmode="decimal" data-field="unit_price" data-idx="${idx}" value="${qi.unit_price}" placeholder="待填" autocomplete="off" />
+        </td>
+        <td>
+          <input type="number" class="cell-input is-num ${isMissing ? "is-missing" : ""}" aria-label="金额" min="0" step="10" inputmode="decimal" data-field="amount" data-idx="${idx}" value="${qi.amount}" placeholder="待补录" autocomplete="off" />
+        </td>
+        <td>${buildRangeCellHtml(ev, qi.amount)}</td>
+        <td>${buildVerdictCellHtml(qi, ev)}</td>
+        <td>
+          <button type="button" class="btn-icon" data-remove-idx="${idx}" aria-label="删除「${escapeHtml(qi.name || "此报价项")}」">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </td>
       `;
-
       tbody.appendChild(tr);
     });
 
@@ -340,7 +417,7 @@
       btn.addEventListener("click", (e) => {
         const idx = Number(e.currentTarget.dataset.removeIdx);
         if (state.quoteItems.length <= 1) {
-          showToast("至少保留一条报价项");
+          showToast("至少保留一项报价明细");
           return;
         }
         state.quoteItems.splice(idx, 1);
@@ -348,14 +425,6 @@
         scheduleRecalculation();
       });
     });
-  }
-
-  function escapeAttr(str) {
-    return String(str ?? "")
-      .replace(/&/g, "&amp;")
-      .replace(/"/g, "&quot;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
   }
 
   function handleQuoteCellInput(e) {
@@ -381,7 +450,11 @@
         row.amount = Number((Number(row.quantity || 1) * Number(val)).toFixed(2));
         row.confidence = 1.0;
         const amtInput = document.querySelector(`input[data-field="amount"][data-idx="${idx}"]`);
-        if (amtInput) amtInput.value = row.amount;
+        if (amtInput) {
+          amtInput.value = row.amount;
+          amtInput.classList.remove("is-missing");
+        }
+        e.target.classList.remove("is-missing");
       }
     } else if (field === "amount") {
       row.amount = val === "" ? "" : parseFloat(val);
@@ -390,7 +463,11 @@
         const qty = Number(row.quantity || 1);
         row.unit_price = qty > 0 ? Number((Number(val) / qty).toFixed(2)) : Number(val);
         const unitInput = document.querySelector(`input[data-field="unit_price"][data-idx="${idx}"]`);
-        if (unitInput) unitInput.value = row.unit_price;
+        if (unitInput) {
+          unitInput.value = row.unit_price;
+          unitInput.classList.remove("is-missing");
+        }
+        e.target.classList.remove("is-missing");
       }
     }
 
@@ -399,7 +476,7 @@
 
   function scheduleRecalculation() {
     clearTimeout(state.recalcTimer);
-    state.recalcTimer = setTimeout(() => triggerAssessment(true), 220);
+    state.recalcTimer = setTimeout(() => triggerAssessment(true), 200);
   }
 
   async function triggerAssessment(saveRecord = true) {
@@ -448,12 +525,14 @@
       state.assessment = data;
       if (data.record_id) {
         state.currentRecordId = data.record_id;
+        if (!state.activePresetId) {
+          syncUrlHash(`#record/${data.record_id}`);
+        }
       }
       renderAssessment(data);
-      // Update quote row badges without losing input focus
       refreshQuoteTableVerdicts(data);
-    } catch (err) {
-      showToast("重算评估失败，请检查输入数据");
+    } catch {
+      showToast("评估计算失败，请检查输入");
     }
   }
 
@@ -474,31 +553,8 @@
 
       const cells = tr.querySelectorAll("td");
       if (cells.length >= 7) {
-        if (ev.matched && ev.ref_range) {
-          cells[5].innerHTML = `
-            <div class="ref-range-text">${formatMoney(ev.ref_range.low)}–${formatMoney(ev.ref_range.high)}</div>
-            <span class="ref-basis-hint" title="${ev.ref_range.basis}（更新：${ev.ref_range.updated_at}）">
-              匹配「${ev.ref_range.matched_alias}」
-            </span>
-          `;
-        } else {
-          cells[5].innerHTML = `<span class="pill pill-unknown">待核实</span>`;
-        }
-
-        let verdictHtml = "";
-        if (isMissing) {
-          verdictHtml = `<span class="pill pill-warning">金额待补录</span>`;
-        } else if (ev.verdict === "suspicious") {
-          verdictHtml = `<span class="pill pill-replace">偏高 +${formatMoney(ev.overpay)}</span>`;
-        } else if (ev.verdict === "normal") {
-          verdictHtml = `<span class="pill pill-normal">区间正常</span>`;
-        } else {
-          verdictHtml = `<span class="pill pill-unknown">待核实</span>`;
-        }
-        if (Number(qi.confidence) < 0.7) {
-          verdictHtml += `<span class="conf-note">低置信度 ${Math.round(Number(qi.confidence) * 100)}%</span>`;
-        }
-        cells[6].innerHTML = `<div class="verdict-cell">${verdictHtml}</div>`;
+        cells[5].innerHTML = buildRangeCellHtml(ev, qi.amount);
+        cells[6].innerHTML = buildVerdictCellHtml(qi, ev);
       }
     });
   }
@@ -506,37 +562,36 @@
   function renderAssessment(data) {
     const { decision, depreciation, replace_reference } = data;
 
-    // Save badge
     const saveBadge = $("save-status-badge");
     if (data.record_id) {
-      saveBadge.textContent = `已自动保存记录 #${data.record_id}`;
-      saveBadge.className = "pill pill-normal";
+      saveBadge.textContent = `已保存记录 #${data.record_id}`;
+      saveBadge.classList.add("saved");
     } else {
       saveBadge.textContent = "实时试算";
-      saveBadge.className = "pill pill-muted";
+      saveBadge.classList.remove("saved");
     }
 
-    // Quote footer totals
+    // Quote summary footer
     $("quote-total-display").textContent = formatMoney(decision.total_quote_amount);
     $("quote-overpay-display").textContent = formatMoney(decision.estimated_overpay);
     $("overpay-summary-box").classList.toggle("has-overpay", decision.estimated_overpay > 0);
 
-    // Depreciation strip
+    // Depreciation card
     $("dep-age").textContent = `${depreciation.age_years} 年`;
     $("dep-residual").textContent = formatMoney(depreciation.residual_value);
     $("dep-remaining").textContent = `${depreciation.remaining_years} 年`;
     const lifePct = Math.min(100, Math.round((depreciation.age_years / depreciation.expected_life_years) * 100));
     $("dep-bar-fill").style.width = `${lifePct}%`;
-    $("dep-bar-text").textContent = `已用 ${depreciation.age_years} / ${depreciation.expected_life_years} 年`;
+    $("dep-bar-text").textContent = `${depreciation.age_years} / ${depreciation.expected_life_years} 年`;
     $("dep-formula-note").textContent = depreciation.formula_note;
 
-    // Decision card
+    // Verdict sheet
     const card = $("decision-section");
     card.classList.remove("tone-replace", "tone-negotiate", "tone-repair");
     card.classList.add(`tone-${decision.suggestion}`);
 
     $("decision-label").textContent = decision.suggestion_label;
-    $("decision-rule-id").textContent = `触发规则 ${decision.rule_id}`;
+    $("decision-rule-id").textContent = `规则 ${decision.rule_id}`;
     $("decision-percent").textContent = `${decision.repair_to_residual_percent}%`;
     $("decision-reason").textContent = decision.reason;
 
@@ -544,21 +599,20 @@
     $("kpi-residual").textContent = formatMoney(depreciation.residual_value);
     $("kpi-percent").textContent = `${decision.repair_to_residual_percent}%`;
     $("kpi-overpay").textContent = formatMoney(decision.estimated_overpay);
-    document.querySelector(".kpi-overpay").classList.toggle("has-overpay", decision.estimated_overpay > 0);
+    $("kpi-overpay-card").classList.toggle("has-overpay", decision.estimated_overpay > 0);
 
-    // Ratio gauge marker (capped at 100% visually)
+    // Ruler needle
     const clampedPct = Math.max(0, Math.min(100, decision.repair_to_residual_percent));
     $("gauge-marker").style.left = `${clampedPct}%`;
     $("gauge-marker-label").textContent = `${decision.repair_to_residual_percent}%`;
 
-    // Replace reference & annual cost
     const refBar = $("replace-ref-bar");
     if (replace_reference && decision.annual_replace_cost_low !== null) {
       refBar.innerHTML = `
-        <strong>换新参考：</strong>${replace_reference.note}
-        <strong>${formatMoney(replace_reference.low)}–${formatMoney(replace_reference.high)}</strong>，
-        按预期寿命 ${depreciation.expected_life_years} 年折算，换新年均成本约
-        <strong>${formatMoney(decision.annual_replace_cost_low)}–${formatMoney(decision.annual_replace_cost_high)} / 年</strong>。
+        <strong>换新成本参考：</strong>${escapeHtml(replace_reference.note)}
+        <strong class="num">${formatMoney(replace_reference.low)}–${formatMoney(replace_reference.high)}</strong>，
+        按预期寿命 <span class="num">${depreciation.expected_life_years}</span> 年折算，换新年均约
+        <strong class="num">${formatMoney(decision.annual_replace_cost_low)}–${formatMoney(decision.annual_replace_cost_high)} / 年</strong>。
       `;
       refBar.classList.remove("hidden");
     } else {
@@ -570,19 +624,15 @@
     abnormalList.innerHTML = "";
     const abnormalScripts = data.abnormal_item_scripts || [];
     if (abnormalScripts.length === 0) {
-      abnormalList.innerHTML = `<li class="script-item">当前未检测到超出参考区间上限的异常项目，可按下方常规问题与师傅确认细节。</li>`;
+      abnormalList.innerHTML = `<li class="dialogue-card"><span>当前没有超出参考上限的异常项目，可结合下方常规问题与师傅确认细节。</span></li>`;
     } else {
-      abnormalScripts.forEach((text) => {
-        abnormalList.appendChild(createScriptItem(text, true));
-      });
+      abnormalScripts.forEach((text) => abnormalList.appendChild(createDialogueCard(text, true)));
     }
 
     const conclusionList = $("conclusion-scripts-list");
     conclusionList.innerHTML = "";
     const conclusionScripts = (data.negotiate_questions || []).slice(abnormalScripts.length);
-    conclusionScripts.forEach((text) => {
-      conclusionList.appendChild(createScriptItem(text, false));
-    });
+    conclusionScripts.forEach((text) => conclusionList.appendChild(createDialogueCard(text, false)));
 
     // Checklist
     $("checklist-title").textContent = `${data.item.category}现场验收清单`;
@@ -594,7 +644,7 @@
       li.innerHTML = `
         <label>
           <input type="checkbox" data-check-idx="${idx}" />
-          <span>${itemText}</span>
+          <span>${escapeHtml(itemText)}</span>
         </label>
       `;
       const cb = li.querySelector("input");
@@ -607,34 +657,45 @@
     updateChecklistProgress();
   }
 
-  function createScriptItem(text, isAbnormal) {
+  function createDialogueCard(text, isAbnormal) {
     const li = document.createElement("li");
-    li.className = isAbnormal ? "script-item script-abnormal" : "script-item";
+    li.className = isAbnormal ? "dialogue-card is-abnormal" : "dialogue-card";
     const span = document.createElement("span");
     span.textContent = text;
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "script-copy-btn";
+    btn.className = "copy-mini";
     btn.textContent = "复制";
-    btn.addEventListener("click", () => copyText(text));
+    btn.addEventListener("click", () => copyWithFeedback(text, btn));
     li.appendChild(span);
     li.appendChild(btn);
     return li;
   }
 
-  function updateChecklistProgress() {
-    const boxes = $("acceptance-checklist").querySelectorAll("input[type='checkbox']");
-    const checked = Array.from(boxes).filter((b) => b.checked).length;
-    $("checklist-progress").textContent = `${checked} / ${boxes.length} 已核对`;
-  }
-
-  async function copyText(text) {
+  async function copyWithFeedback(text, btn) {
     try {
       await navigator.clipboard.writeText(text);
+      if (btn) {
+        const orig = btn.textContent;
+        btn.textContent = "已复制";
+        btn.classList.add("copied");
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove("copied");
+        }, 1600);
+      }
       showToast("已复制到剪贴板");
     } catch {
-      showToast("复制失败，请手动选中复制");
+      showToast("复制失败，请手动选中文本");
     }
+  }
+
+  function updateChecklistProgress() {
+    const boxes = $("acceptance-checklist").querySelectorAll("input[type='checkbox']");
+    const total = boxes.length;
+    const checked = Array.from(boxes).filter((b) => b.checked).length;
+    $("checklist-progress").textContent = `${checked} / ${total}`;
+    $("checklist-bar-fill").style.width = total > 0 ? `${Math.round((checked / total) * 100)}%` : "0%";
   }
 
   async function loadRecords() {
@@ -643,46 +704,74 @@
       const resp = await fetch("/api/records");
       const records = await resp.json();
       if (!records.length) {
-        container.innerHTML = `<div class="empty-state">暂无评估记录，点击上方样例或上传报价单开始。</div>`;
+        container.innerHTML = `<div class="empty-ledger">还没有评估记录。点上方任意样例单，或上传一张报价单开始核查。</div>`;
         return;
       }
       container.innerHTML = "";
       records.forEach((rec) => {
-        const row = document.createElement("div");
-        row.className = "record-row";
-        row.innerHTML = `
-          <div class="record-main">
-            <div class="record-title">
-              <span>${rec.item_name}</span>
-              <span class="pill pill-muted">${rec.category}</span>
-              <span class="pill pill-${rec.suggestion}">${rec.suggestion_label}</span>
-              <span class="pill pill-rule">${rec.rule_id}</span>
-            </div>
-            <div class="record-meta">
-              报价 ${formatMoney(rec.total_amount)} ｜ 残值 ${formatMoney(rec.residual_value)}（占比 ${rec.repair_to_residual_percent}%）
-              ${rec.estimated_overpay > 0 ? `｜ 预估多花 ${formatMoney(rec.estimated_overpay)}` : ""}
-              ｜ ${rec.created_at}
-            </div>
-          </div>
-          <div class="record-right">
-            <button type="button" class="btn btn-ghost btn-sm" data-open-id="${rec.id}">查看</button>
-            <button type="button" class="btn-icon-danger" data-delete-id="${rec.id}" title="删除记录">🗑</button>
+        const item = document.createElement("div");
+        item.className = "record-item";
+        const isConfirming = state.pendingDeleteId === rec.id;
+
+        item.innerHTML = `
+          <button type="button" class="record-open-btn" data-open-id="${rec.id}">
+            <span class="record-title-line">
+              <span class="record-name">${escapeHtml(rec.item_name)}</span>
+              <span class="tag tag-neutral">${escapeHtml(rec.category)}</span>
+              <span class="tag tag-${escapeHtml(rec.suggestion)}">${escapeHtml(rec.suggestion_label)}</span>
+              <span class="rule-chip num">${escapeHtml(rec.rule_id)}</span>
+            </span>
+            <span class="record-sub-line num">
+              报价 ${formatMoney(rec.total_amount)} · 残值 ${formatMoney(rec.residual_value)}（${rec.repair_to_residual_percent}%）${
+                rec.estimated_overpay > 0 ? ` · 超标 ${formatMoney(rec.estimated_overpay)}` : ""
+              } · ${escapeHtml(rec.created_at)}
+            </span>
+          </button>
+          <div class="record-actions">
+            ${
+              isConfirming
+                ? `<button type="button" class="btn-delete-confirm" data-confirm-delete="${rec.id}">确认删除</button>`
+                : `<button type="button" class="btn-icon" data-arm-delete="${rec.id}" aria-label="删除「${escapeHtml(rec.item_name)}」记录">
+                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                       <polyline points="3 6 5 6 21 6"/>
+                       <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                       <path d="M10 11v6"/>
+                       <path d="M14 11v6"/>
+                       <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                     </svg>
+                   </button>`
+            }
           </div>
         `;
-        row.addEventListener("click", (e) => {
-          if (e.target.closest("[data-delete-id]")) return;
-          openRecord(rec.id);
-        });
-        row.querySelector("[data-delete-id]").addEventListener("click", async (e) => {
-          e.stopPropagation();
-          await fetch(`/api/records/${rec.id}`, { method: "DELETE" });
-          showToast("已删除记录");
-          loadRecords();
-        });
-        container.appendChild(row);
+
+        item.querySelector("[data-open-id]").addEventListener("click", () => openRecord(rec.id));
+        const armBtn = item.querySelector("[data-arm-delete]");
+        if (armBtn) {
+          armBtn.addEventListener("click", () => {
+            state.pendingDeleteId = rec.id;
+            clearTimeout(state.pendingDeleteTimer);
+            state.pendingDeleteTimer = setTimeout(() => {
+              state.pendingDeleteId = null;
+              loadRecords();
+            }, 3500);
+            loadRecords();
+          });
+        }
+        const confirmBtn = item.querySelector("[data-confirm-delete]");
+        if (confirmBtn) {
+          confirmBtn.addEventListener("click", async () => {
+            state.pendingDeleteId = null;
+            clearTimeout(state.pendingDeleteTimer);
+            await fetch(`/api/records/${rec.id}`, { method: "DELETE" });
+            showToast("记录已删除");
+            loadRecords();
+          });
+        }
+
+        container.appendChild(item);
       });
     } catch {
-      container.innerHTML = `<div class="empty-state">加载历史记录失败。</div>`;
+      container.innerHTML = `<div class="empty-ledger">无法读取历史记录，请刷新重试。</div>`;
     }
   }
 
@@ -690,10 +779,13 @@
     try {
       const resp = await fetch(`/api/records/${recordId}`);
       if (!resp.ok) {
-        showToast("记录不存在");
+        showToast("未找到该评估记录");
+        switchPage("upload");
         return;
       }
       const data = await resp.json();
+      state.activePresetId = null;
+      updateActivePresetButtons();
       state.currentRecordId = data.record_id;
       state.rawImagePath = data.raw_image_path || "";
       state.parseWarning = null;
@@ -712,7 +804,7 @@
       syncItemFormFromState();
       updateImagePreviewUI();
       updateWarningBannerUI();
-      switchPage("result");
+      switchPage("result", `#record/${recordId}`);
       renderQuoteTable();
       renderAssessment(data);
     } catch {
@@ -724,6 +816,11 @@
     $("references-modal").classList.remove("hidden");
     renderRefFilters();
     await loadReferencesTable(state.refFilter === "全部" ? "" : state.refFilter);
+    $("btn-close-references").focus();
+  }
+
+  function closeReferencesModal() {
+    $("references-modal").classList.add("hidden");
   }
 
   function renderRefFilters() {
@@ -732,7 +829,9 @@
     ["全部", ...state.categories].forEach((cat) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = `btn btn-chip ${state.refFilter === cat ? "active" : ""}`;
+      btn.role = "tab";
+      btn.setAttribute("aria-selected", state.refFilter === cat ? "true" : "false");
+      btn.className = `filter-tab ${state.refFilter === cat ? "active" : ""}`;
       btn.textContent = cat;
       btn.addEventListener("click", () => {
         state.refFilter = cat;
@@ -745,7 +844,7 @@
 
   async function loadReferencesTable(category) {
     const tbody = $("ref-table-tbody");
-    tbody.innerHTML = `<tr><td colspan="5">正在加载参考价目表...</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5">正在加载参考价目表…</td></tr>`;
     const url = category ? `/api/references?category=${encodeURIComponent(category)}` : "/api/references";
     try {
       const resp = await fetch(url);
@@ -754,30 +853,64 @@
         .map(
           (r) => `
           <tr>
-            <td><span class="pill pill-muted">${r.category}</span></td>
-            <td><strong>${r.item_alias.split(",")[0]}</strong><div class="ref-basis-hint">别名：${r.item_alias}</div></td>
-            <td><strong>${formatMoney(r.low)}–${formatMoney(r.high)}</strong></td>
-            <td>${r.basis}</td>
-            <td>${r.updated_at}</td>
+            <td><span class="tag tag-neutral">${escapeHtml(r.category)}</span></td>
+            <td>
+              <strong>${escapeHtml(r.item_alias.split(",")[0])}</strong>
+              <div class="alias-sub">匹配别名：${escapeHtml(r.item_alias)}</div>
+            </td>
+            <td class="col-num num"><strong>${formatMoney(r.low)}–${formatMoney(r.high)}</strong></td>
+            <td>${escapeHtml(r.basis)}</td>
+            <td class="num">${escapeHtml(r.updated_at)}</td>
           </tr>`
         )
         .join("");
     } catch {
-      tbody.innerHTML = `<tr><td colspan="5">加载失败</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5">参考价目表加载失败</td></tr>`;
     }
+  }
+
+  function setEntryTab(tab) {
+    const isUpload = tab === "upload";
+    $("tab-upload").classList.toggle("active", isUpload);
+    $("tab-upload").setAttribute("aria-selected", String(isUpload));
+    $("tab-manual").classList.toggle("active", !isUpload);
+    $("tab-manual").setAttribute("aria-selected", String(!isUpload));
+    $("panel-upload").classList.toggle("hidden", !isUpload);
+    $("panel-manual").classList.toggle("hidden", isUpload);
+  }
+
+  async function restoreFromHash() {
+    const hash = window.location.hash || "";
+    if (hash.startsWith("#preset/")) {
+      const pid = hash.slice("#preset/".length);
+      if (state.presets.some((p) => p.preset_id === pid)) {
+        await runPresetDemo(pid, { saveRecord: false });
+        return;
+      }
+    } else if (hash.startsWith("#record/")) {
+      const rid = parseInt(hash.slice("#record/".length), 10);
+      if (Number.isFinite(rid) && rid > 0) {
+        await openRecord(rid);
+        return;
+      }
+    }
+    switchPage("upload");
   }
 
   function bindEvents() {
     $("brand-home").addEventListener("click", () => switchPage("upload"));
     $("btn-back-upload").addEventListener("click", () => switchPage("upload"));
 
+    $("tab-upload").addEventListener("click", () => setEntryTab("upload"));
+    $("tab-manual").addEventListener("click", () => setEntryTab("manual"));
+
     $("demo-mode-toggle").addEventListener("change", (e) => {
       state.demoMode = e.target.checked;
       updateDemoModeUI();
-      showToast(state.demoMode ? "已开启演示模式（预置数据）" : "已切换为 AI 识别模式");
+      showToast(state.demoMode ? "已切到演示模式" : "已切到 AI 识别模式");
     });
 
-    // Dropzone & file upload
+    // Dropzone
     const dropzone = $("dropzone");
     const fileInput = $("quote-file-input");
     fileInput.addEventListener("change", (e) => {
@@ -802,10 +935,8 @@
     $("btn-manual-start").addEventListener("click", () => {
       startManualEntry($("quick-category").value);
     });
-
     $("btn-refresh-records").addEventListener("click", loadRecords);
 
-    // Result page quick preset switcher (handy for 90s demo)
     document.querySelectorAll("[data-quick-preset]").forEach((btn) => {
       btn.addEventListener("click", () => runPresetDemo(btn.dataset.quickPreset));
     });
@@ -830,7 +961,7 @@
       renderQuoteTable();
       const firstAmt = document.querySelector('#quote-items-tbody input[data-field="amount"]');
       if (firstAmt) firstAmt.focus();
-      showToast("已切换到手动核对模式，请填写金额");
+      showToast("已切换为手动录入，请填写金额");
     });
 
     $("btn-add-line-item").addEventListener("click", () => {
@@ -847,7 +978,6 @@
       if (inputs.length) inputs[inputs.length - 1].focus();
     });
 
-    // Item form instant recalc
     $("item-category").addEventListener("change", (e) => {
       const cat = e.target.value;
       state.item.category = cat;
@@ -856,7 +986,6 @@
       $("item-life").value = defaultLife;
       scheduleRecalculation();
     });
-
     $("item-name").addEventListener("input", (e) => {
       state.item.name = e.target.value;
       scheduleRecalculation();
@@ -892,19 +1021,26 @@
       const all = (state.assessment.negotiate_questions || [])
         .map((q, idx) => `${idx + 1}. ${q}`)
         .join("\n");
-      copyText(all);
+      copyWithFeedback(all, null);
     });
 
-    // References modal
     $("btn-open-references").addEventListener("click", openReferencesModal);
-    $("btn-close-references").addEventListener("click", () => $("references-modal").classList.add("hidden"));
-    $("ref-modal-backdrop").addEventListener("click", () => $("references-modal").classList.add("hidden"));
+    $("btn-close-references").addEventListener("click", closeReferencesModal);
+    $("ref-modal-backdrop").addEventListener("click", closeReferencesModal);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("references-modal").classList.contains("hidden")) {
+        closeReferencesModal();
+      }
+    });
+
+    window.addEventListener("hashchange", restoreFromHash);
   }
 
   async function init() {
     bindEvents();
     await loadPresets();
-    await loadRecords();
+    await restoreFromHash();
   }
 
   init();
