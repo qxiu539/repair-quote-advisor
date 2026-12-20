@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 from pathlib import Path
@@ -18,6 +19,8 @@ import httpx
 
 from .config import SAMPLES_DIR, get_demo_presets
 from .schemas import ParsedQuoteResponse, QuoteLineItemInput
+
+logger = logging.getLogger(__name__)
 
 STRICT_JSON_PROMPT = """你是一个维修报价单信息提取器。请从图片中识别报价单的收费项目与金额。
 严格要求：
@@ -153,7 +156,9 @@ def _normalize_model_output(
     for raw in raw_items:
         if not isinstance(raw, dict):
             continue
-        name = str(raw.get("name") or "").strip() or "未识别项目"
+        name = str(raw.get("name") or "").strip()
+        if not name:
+            raise ValueError("Model line item is missing a name")
         description = str(raw.get("description") or "").strip()
         qty = _sanitize_number(raw.get("quantity")) or 1.0
         unit_price = _sanitize_number(raw.get("unit_price"))
@@ -304,18 +309,7 @@ async def parse_quote_image(
             mode="fallback",
             raw_image_path=raw_image_path,
             total_amount=None,
-            items=[
-                QuoteLineItemInput(
-                    name="",
-                    description="",
-                    quantity=1,
-                    unit_price=None,
-                    amount=None,
-                    confidence=0.0,
-                )
-            ]
-            if False
-            else [],
+            items=[],
             needs_manual_entry=True,
             warning="未接收到图片内容，请重新上传或切换为手动录入。",
         )
@@ -342,6 +336,7 @@ async def parse_quote_image(
             warning="当前未配置 OPENAI_API_KEY 或 GEMINI_API_KEY，已安全切换为手动录入模式（也可以开启顶部「演示模式」体验预置样例）。",
         )
 
+    provider = "gemini" if has_gemini and not has_openai else "openai"
     try:
         if has_gemini and not has_openai:
             raw_payload = await _call_gemini_vision(image_bytes, mime_type)
@@ -349,6 +344,11 @@ async def parse_quote_image(
             raw_payload = await _call_openai_vision(image_bytes, mime_type)
         return _normalize_model_output(raw_payload, raw_image_path=raw_image_path)
     except Exception as exc:  # noqa: BLE001 — intentionally catch any API/JSON failure
+        logger.warning(
+            "OCR provider failed provider=%s exception_type=%s",
+            provider,
+            type(exc).__name__,
+        )
         return ParsedQuoteResponse(
             mode="fallback",
             raw_image_path=raw_image_path,
@@ -364,5 +364,5 @@ async def parse_quote_image(
                 )
             ],
             needs_manual_entry=True,
-            warning=f"图片识别服务返回异常（{type(exc).__name__}），页面已安全降级为手动录入，您可以直接补填项目与金额。",
+            warning="图片识别暂时不可用，页面已切换为手动录入，请对照原图补填项目与金额。",
         )

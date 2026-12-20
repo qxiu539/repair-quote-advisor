@@ -64,7 +64,21 @@ chmod +x run.sh
 
 启动后打开浏览器访问：**http://127.0.0.1:8000**
 
+Windows PowerShell 可使用以下命令：
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
 如需关闭演示模式、接入真实多模态视觉识别，复制 `.env.example` 为 `.env` 并填写 `OPENAI_API_KEY` 或 `GEMINI_API_KEY` 即可。
+
+图片上传默认限制为 10 MB 和 20,000,000 像素，可通过 `.env` 中的 `MAX_UPLOAD_BYTES` 与 `MAX_IMAGE_PIXELS` 调整。服务端会按实际图片内容识别 PNG、JPEG 和 WebP 格式，不使用客户端提供的 MIME 类型判断格式。
+
+评估请求中的 `total_amount` 表示报价单填写的总额。未填写时，系统使用报价分项合计。填写时，决策使用该总额，并将其与分项合计比较。差异超过 0.01 元会返回警告并要求人工核对。单个分项同时提供单价、数量和金额时，若单价乘数量与金额相差超过 0.01 元，该分项也会标记为需要核对。
+
+评估历史会保存结果快照，后续参考价格变化不会改写已有快照。首次启动时数据库会幂等增加快照字段，旧记录仍可通过兼容路径查看。
 
 ## 主要接口
 

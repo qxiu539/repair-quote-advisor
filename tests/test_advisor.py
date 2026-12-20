@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from datetime import date
+from io import BytesIO
 from pathlib import Path
+import asyncio
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
-from backend import config, database
+from backend import config, database, main, ocr
 from backend.engine import calculate_depreciation, evaluate_decision, run_assessment
 from backend.main import app
 from backend.ocr import _extract_json_payload
@@ -20,6 +24,7 @@ def test_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     test_db = tmp_path / "test_repair.db"
     monkeypatch.setattr(database, "DB_PATH", test_db)
     monkeypatch.setattr(config, "DB_PATH", test_db)
+    monkeypatch.setattr(main, "UPLOADS_DIR", tmp_path / "uploads")
     database.init_db(test_db)
     with TestClient(app) as client:
         yield client
@@ -311,3 +316,287 @@ def test_records_persistence_and_inplace_update(test_client: TestClient):
     del_resp = test_client.delete(f"/api/records/{record_id}")
     assert del_resp.status_code == 200
     assert test_client.get("/api/records").json() == []
+
+
+def _assessment_payload(**overrides):
+    payload = {
+        "item": {
+            "name": "客厅空调",
+            "category": "空调",
+            "purchase_date": config.years_ago_iso(3.0),
+            "purchase_price": 3000,
+            "expected_life_years": 10,
+        },
+        "quote_items": [
+            {"name": "上门费", "quantity": 1, "unit_price": 100, "amount": 100}
+        ],
+        "save_record": False,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_assess_total_amount_and_line_item_mismatch(test_client: TestClient):
+    response = test_client.post("/api/assess", json=_assessment_payload())
+    assert response.status_code == 200
+    body = response.json()
+    assert body["decision"]["total_quote_amount"] == 100
+    assert body["declared_total_amount"] is None
+    assert body["line_items_total_amount"] == 100
+    assert body["totals_match"] is True
+    assert body["needs_manual_review"] is False
+
+    response = test_client.post(
+        "/api/assess", json=_assessment_payload(total_amount=250)
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["decision"]["total_quote_amount"] == 250
+    assert body["line_items_total_amount"] == 100
+    assert body["total_amount_difference"] == 150
+    assert body["totals_match"] is False
+    assert body["needs_manual_review"] is True
+    assert body["warnings"]
+
+    boundary = test_client.post(
+        "/api/assess", json=_assessment_payload(total_amount=100.01)
+    ).json()
+    assert boundary["totals_match"] is True
+    assert boundary["needs_manual_review"] is False
+
+    over_boundary = test_client.post(
+        "/api/assess", json=_assessment_payload(total_amount=100.02)
+    ).json()
+    assert over_boundary["totals_match"] is False
+
+
+def test_line_item_unit_price_mismatch_requires_review(test_client: TestClient):
+    response = test_client.post(
+        "/api/assess",
+        json=_assessment_payload(
+            quote_items=[
+                {"name": "上门费", "quantity": 2, "unit_price": 100, "amount": 150}
+            ]
+        ),
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["quote_items"][0]["amount_mismatch"] is True
+    assert body["quote_items"][0]["needs_review"] is True
+    assert body["needs_manual_review"] is True
+    assert any("单价乘以数量" in warning for warning in body["warnings"])
+
+
+@pytest.mark.parametrize(
+    "quote_item",
+    [
+        {"name": "   ", "quantity": 1, "amount": 5},
+        {"name": "项目", "quantity": 0, "amount": 5},
+        {"name": "项目", "quantity": 1, "amount": -1},
+        {"name": "项目", "quantity": 1, "amount": "Infinity"},
+    ],
+)
+def test_invalid_quote_item_values_are_rejected(quote_item: dict, test_client: TestClient):
+    response = test_client.post(
+        "/api/assess", json=_assessment_payload(quote_items=[quote_item])
+    )
+    assert response.status_code == 422
+
+
+def _image_bytes(image_format: str = "PNG", size: tuple[int, int] = (2, 2)) -> bytes:
+    stream = BytesIO()
+    Image.new("RGB", size, color="white").save(stream, format=image_format)
+    return stream.getvalue()
+
+
+def test_upload_validation_uses_image_content_not_client_mime(
+    test_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    upload_dir = tmp_path / "uploads"
+    monkeypatch.setattr(main, "UPLOADS_DIR", upload_dir)
+    response = test_client.post(
+        "/api/quote/parse",
+        files={"file": ("invoice.txt", _image_bytes("JPEG"), "text/plain")},
+        data={"demo_mode": "true"},
+    )
+    assert response.status_code == 200
+    upload_path = response.json()["raw_image_path"]
+    assert upload_path.endswith(".jpg")
+    assert (upload_dir / upload_path.rsplit("/", 1)[-1]).exists()
+
+
+def test_upload_passes_verified_mime_type_to_ocr(
+    test_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+):
+    observed: dict[str, str] = {}
+
+    async def capture_parse(**kwargs):
+        observed["mime_type"] = kwargs["mime_type"]
+        return ocr.ParsedQuoteResponse(mode="fallback", needs_manual_entry=True)
+
+    monkeypatch.setattr(main, "parse_quote_image", capture_parse)
+    monkeypatch.setattr(main, "UPLOADS_DIR", tmp_path / "uploads")
+    response = test_client.post(
+        "/api/quote/parse",
+        files={"file": ("receipt.webp", _image_bytes("PNG"), "image/webp")},
+        data={"demo_mode": "false"},
+    )
+    assert response.status_code == 200
+    assert observed["mime_type"] == "image/png"
+
+
+def test_upload_rejects_empty_corrupt_unsupported_and_oversized_images(
+    test_client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    empty = test_client.post(
+        "/api/quote/parse",
+        files={"file": ("empty.png", b"", "image/png")},
+        data={"demo_mode": "true"},
+    )
+    assert empty.status_code == 422
+
+    corrupt = test_client.post(
+        "/api/quote/parse",
+        files={"file": ("corrupt.png", b"not an image", "image/png")},
+        data={"demo_mode": "true"},
+    )
+    assert corrupt.status_code == 422
+
+    unsupported = test_client.post(
+        "/api/quote/parse",
+        files={"file": ("animated.gif", _image_bytes("GIF"), "image/gif")},
+        data={"demo_mode": "true"},
+    )
+    assert unsupported.status_code == 415
+
+    monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 32)
+    oversized = test_client.post(
+        "/api/quote/parse",
+        files={"file": ("large.png", _image_bytes(), "image/png")},
+        data={"demo_mode": "true"},
+    )
+    assert oversized.status_code == 413
+
+
+def test_upload_rejects_images_over_pixel_limit(
+    test_client: TestClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(main, "MAX_IMAGE_PIXELS", 3)
+    response = test_client.post(
+        "/api/quote/parse",
+        files={"file": ("large.png", _image_bytes(size=(2, 2)), "image/png")},
+        data={"demo_mode": "true"},
+    )
+    assert response.status_code == 413
+
+
+def test_ocr_failure_falls_back_without_exposing_provider_error(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+):
+    async def fail_call(*args, **kwargs):
+        raise TimeoutError("private provider response")
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(ocr, "_call_openai_vision", fail_call)
+    result = asyncio.run(
+        ocr.parse_quote_image(
+            image_bytes=_image_bytes(), mime_type="image/png", demo_mode=False
+        )
+    )
+    assert result.mode == "fallback"
+    assert result.needs_manual_entry is True
+    assert "private provider response" not in (result.warning or "")
+    assert "private provider response" not in caplog.text
+
+
+def test_ocr_invalid_structured_output_falls_back(monkeypatch: pytest.MonkeyPatch):
+    async def invalid_call(*args, **kwargs):
+        return {"items": [{"name": "   ", "quantity": 1, "amount": 50}]}
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(ocr, "_call_openai_vision", invalid_call)
+    result = asyncio.run(
+        ocr.parse_quote_image(
+            image_bytes=_image_bytes(), mime_type="image/png", demo_mode=False
+        )
+    )
+    assert result.mode == "fallback"
+    assert result.needs_manual_entry is True
+
+
+def test_saved_history_uses_snapshot_after_reference_prices_change(test_client: TestClient):
+    response = test_client.post("/api/assess", json=_assessment_payload(save_record=True))
+    assert response.status_code == 200
+    original = response.json()
+    record_id = original["record_id"]
+
+    conn = database.get_connection()
+    try:
+        conn.execute(
+            "UPDATE reference_prices SET low = 9000, high = 10000 WHERE category = ? AND item_alias LIKE ?",
+            ("空调", "%上门费%"),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    detail = test_client.get(f"/api/records/{record_id}")
+    assert detail.status_code == 200
+    assert detail.json() == original
+
+
+def test_legacy_history_without_snapshot_uses_compatibility_path(test_client: TestClient):
+    response = test_client.post("/api/assess", json=_assessment_payload(save_record=True))
+    assert response.status_code == 200
+    record_id = response.json()["record_id"]
+    conn = database.get_connection()
+    try:
+        conn.execute(
+            "UPDATE assessments SET assessment_snapshot_json = NULL WHERE id = ?",
+            (record_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    detail = test_client.get(f"/api/records/{record_id}")
+    assert detail.status_code == 200
+    assert detail.json()["record_id"] == record_id
+    assert detail.json()["decision"]["total_quote_amount"] == 100
+
+
+def test_init_db_migrates_existing_assessments_table(tmp_path: Path):
+    db_path = tmp_path / "legacy.db"
+    conn = sqlite3.connect(db_path)
+    conn.execute(
+        """CREATE TABLE assessments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_id INTEGER NOT NULL,
+            quote_id INTEGER NOT NULL,
+            suggestion TEXT NOT NULL,
+            repair_to_residual_ratio REAL NOT NULL,
+            rule_id TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            estimated_overpay REAL NOT NULL DEFAULT 0,
+            age_years REAL NOT NULL DEFAULT 0,
+            residual_value REAL NOT NULL DEFAULT 0,
+            remaining_years REAL NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )"""
+    )
+    conn.commit()
+    conn.close()
+
+    database.init_db(db_path)
+    database.init_db(db_path)
+    conn = database.get_connection(db_path)
+    try:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(assessments)")}
+        assert "assessment_snapshot_json" in columns
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 1
+        seeded_count = conn.execute("SELECT COUNT(*) FROM reference_prices").fetchone()[0]
+        assert seeded_count > 0
+    finally:
+        conn.close()

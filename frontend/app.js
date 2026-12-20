@@ -18,6 +18,8 @@
     currentRecordId: null,
     rawImagePath: "",
     parseWarning: null,
+    assessmentWarnings: [],
+    declaredTotalAmount: null,
     needsManualEntry: false,
     cityTier: "tier2",
     expandedBasisRows: new Set(),
@@ -213,6 +215,11 @@
     state.currentRecordId = null;
     state.rawImagePath = parsed.raw_image_path || "";
     state.parseWarning = parsed.warning || null;
+    state.assessmentWarnings = [];
+    state.declaredTotalAmount = parsed.total_amount !== null && parsed.total_amount !== undefined
+      && Number.isFinite(Number(parsed.total_amount))
+      ? Number(parsed.total_amount)
+      : null;
     state.needsManualEntry = Boolean(parsed.needs_manual_entry);
     state.spokenSourceText = "";
     updateSpokenSourceBanner();
@@ -284,6 +291,8 @@
     state.currentRecordId = null;
     state.rawImagePath = "";
     state.parseWarning = null;
+    state.assessmentWarnings = [];
+    state.declaredTotalAmount = null;
     state.needsManualEntry = false;
     state.spokenSourceText = "";
     updateSpokenSourceBanner();
@@ -366,9 +375,9 @@
 
   function updateWarningBannerUI() {
     const banner = $("parse-warning-banner");
-    if (state.parseWarning || state.needsManualEntry) {
+    if (state.parseWarning || state.assessmentWarnings.length || state.needsManualEntry) {
       $("parse-warning-text").textContent =
-        state.parseWarning || "检测到部分项目置信度偏低或金额为空，请补填高亮单元格。";
+        state.parseWarning || state.assessmentWarnings.join(" ") || "检测到部分项目置信度偏低或金额为空，请补填高亮单元格。";
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
@@ -661,6 +670,7 @@
         repair_count: Math.max(0, parseInt(state.item.repair_count || 0, 10) || 0),
       },
       quote_items: validItems,
+      total_amount: state.declaredTotalAmount,
       raw_image_path: state.rawImagePath,
       city_tier: state.cityTier,
       save_record: saveRecord,
@@ -676,6 +686,8 @@
       if (!resp.ok) return;
       const data = await resp.json();
       state.assessment = data;
+      state.assessmentWarnings = data.warnings || [];
+      updateWarningBannerUI();
       if (data.record_id) {
         state.currentRecordId = data.record_id;
         if (!state.activePresetId) {
@@ -1416,6 +1428,8 @@
       state.currentRecordId = data.record_id;
       state.rawImagePath = data.raw_image_path || "";
       state.parseWarning = null;
+      state.declaredTotalAmount = data.declared_total_amount;
+      state.assessmentWarnings = data.warnings || [];
       state.needsManualEntry = false;
       state.spokenSourceText = "";
       updateSpokenSourceBanner();

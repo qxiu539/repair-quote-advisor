@@ -115,6 +115,7 @@ def evaluate_quote_items(
     for qi in quote_items:
         qty = _d(qi.quantity)
         needs_review = qi.confidence < 0.7 or qi.amount is None
+        amount_mismatch = False
 
         if qi.amount is not None:
             amount = _round_money(_d(qi.amount))
@@ -128,6 +129,11 @@ def evaluate_quote_items(
         else:
             unit_price = Decimal("0")
             amount = Decimal("0")
+
+        if qi.amount is not None and qi.unit_price is not None:
+            calculated_amount = _round_money(_d(qi.unit_price) * qty)
+            amount_mismatch = abs(amount - calculated_amount) > Decimal("0.01")
+            needs_review = needs_review or amount_mismatch
 
         total_amount += amount
 
@@ -145,8 +151,12 @@ def evaluate_quote_items(
                     verdict="unknown",
                     ref_range=None,
                     overpay=0.0,
-                    reason="未命中本地参考价格表，标记为待核实，不编造参考区间。",
+                    reason=(
+                        "未命中本地参考价格表，标记为待核实，不编造参考区间。"
+                        + (" 单价乘以数量与分项金额不一致，请人工核对。" if amount_mismatch else "")
+                    ),
                     needs_review=needs_review,
+                    amount_mismatch=amount_mismatch,
                 )
             )
             continue
@@ -198,6 +208,7 @@ def evaluate_quote_items(
                 overpay=float(overpay),
                 reason=reason,
                 needs_review=needs_review,
+                amount_mismatch=amount_mismatch,
             )
         )
 
@@ -418,16 +429,34 @@ def run_assessment(
     quote_items: list[QuoteLineItemInput],
     references: list[dict[str, Any]],
     raw_image_path: str = "",
+    declared_total_amount: float | None = None,
     ref_date: date | None = None,
     record_id: int | None = None,
     created_at: str | None = None,
 ) -> AssessmentResponse:
     """Run full deterministic assessment pipeline."""
-    evaluated_items, total_amount, estimated_overpay = evaluate_quote_items(
+    evaluated_items, line_items_total_amount, estimated_overpay = evaluate_quote_items(
         quote_items=quote_items,
         category=item.category,
         references=references,
     )
+    if declared_total_amount is None:
+        total_amount = line_items_total_amount
+        total_difference = Decimal("0.00")
+        totals_match = True
+    else:
+        total_amount = _round_money(_d(declared_total_amount))
+        total_difference = _round_money(total_amount - line_items_total_amount)
+        totals_match = abs(total_difference) <= Decimal("0.01")
+
+    warnings: list[str] = []
+    if not totals_match:
+        warnings.append(
+            f"单据总额 ¥{_fmt_rmb(total_amount)} 与分项合计 ¥{_fmt_rmb(line_items_total_amount)} "
+            f"相差 ¥{_fmt_rmb(abs(total_difference))}，请人工核对。"
+        )
+    if any(qi.amount_mismatch for qi in evaluated_items):
+        warnings.append("至少一个分项的单价乘以数量与分项金额不一致，请人工核对。")
     depreciation = calculate_depreciation(item=item, ref_date=ref_date)
     decision = evaluate_decision(
         total_amount=total_amount,
@@ -480,4 +509,14 @@ def run_assessment(
         acceptance_checklist=checklist,
         family_summary=family_summary,
         replace_reference=replace_ref,
+        declared_total_amount=(
+            float(_round_money(_d(declared_total_amount)))
+            if declared_total_amount is not None
+            else None
+        ),
+        line_items_total_amount=float(line_items_total_amount),
+        total_amount_difference=float(total_difference),
+        totals_match=totals_match,
+        needs_manual_review=(not totals_match or any(qi.needs_review for qi in evaluated_items)),
+        warnings=warnings,
     )
