@@ -2,9 +2,15 @@
   "use strict";
 
   const FEEDBACK_STORAGE_KEY = "mingjiadan_price_feedback_v1";
+  const ELDER_MODE_STORAGE_KEY = "mingjiadan_elder_mode_v1";
 
   const state = {
     demoMode: true,
+    elderMode: false,
+    elderShowDetails: false,
+    spokenSourceText: "",
+    voiceRecognition: null,
+    isListening: false,
     categories: ["空调", "洗衣机", "热水器", "冰箱", "油烟机"],
     defaultLifeYears: { 空调: 10, 洗衣机: 10, 热水器: 8, 冰箱: 12, 油烟机: 8 },
     presets: [],
@@ -76,6 +82,8 @@
   }
 
   function switchPage(page, hashOverride = null) {
+    stopSpeaking();
+    stopVoiceRecording();
     if (page === "result") {
       $("upload-page").classList.add("hidden");
       $("result-page").classList.remove("hidden");
@@ -206,6 +214,8 @@
     state.rawImagePath = parsed.raw_image_path || "";
     state.parseWarning = parsed.warning || null;
     state.needsManualEntry = Boolean(parsed.needs_manual_entry);
+    state.spokenSourceText = "";
+    updateSpokenSourceBanner();
 
     if (suggestedItem) {
       state.item = {
@@ -275,6 +285,8 @@
     state.rawImagePath = "";
     state.parseWarning = null;
     state.needsManualEntry = false;
+    state.spokenSourceText = "";
+    updateSpokenSourceBanner();
     state.item = {
       name: defaultNames[category] || "家用电器",
       category,
@@ -779,6 +791,7 @@
     }
 
     renderVerdictBasisDetails(data);
+    renderElderHero(data);
     syncFeedbackItemSuggestions(data);
 
     // Scripts
@@ -1404,6 +1417,8 @@
       state.rawImagePath = data.raw_image_path || "";
       state.parseWarning = null;
       state.needsManualEntry = false;
+      state.spokenSourceText = "";
+      updateSpokenSourceBanner();
       state.item = { ...data.item };
       state.quoteItems = data.quote_items.map((qi) => ({
         name: qi.name,
@@ -1443,6 +1458,588 @@
     }
     const label = $("btn-speak-label");
     if (label) label.textContent = "语音朗读一遍";
+    const elderLabel = $("btn-elder-speak-label");
+    if (elderLabel) elderLabel.textContent = "大声读给我听";
+  }
+
+  function applyElderMode(enabled, { persist = true, toast = false } = {}) {
+    state.elderMode = Boolean(enabled);
+    document.body.classList.toggle("elder-mode", state.elderMode);
+    const btn = $("btn-elder-mode");
+    if (btn) {
+      btn.setAttribute("aria-pressed", String(state.elderMode));
+    }
+    const lbl = $("elder-mode-label");
+    if (lbl) {
+      lbl.textContent = state.elderMode ? "已开长辈版" : "长辈大字版";
+    }
+    const lblMobile = $("elder-mode-label-mobile");
+    if (lblMobile) {
+      lblMobile.textContent = state.elderMode ? "已开长辈" : "长辈版";
+    }
+    if (state.elderMode) {
+      state.elderShowDetails = false;
+      const rp = $("result-page");
+      if (rp) rp.classList.remove("elder-show-details");
+      const toggleBtn = $("btn-elder-toggle-details");
+      if (toggleBtn) {
+        toggleBtn.setAttribute("aria-expanded", "false");
+        toggleBtn.textContent = "展开查看 / 修改具体项目和买价";
+      }
+    }
+    if (persist) {
+      try {
+        localStorage.setItem(ELDER_MODE_STORAGE_KEY, state.elderMode ? "1" : "0");
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+    if (toast) {
+      showToast(state.elderMode ? "已开启长辈大字版：字号放大，一屏直看核心结论" : "已切回标准专业版");
+    }
+  }
+
+  function toggleElderDetails() {
+    state.elderShowDetails = !state.elderShowDetails;
+    const rp = $("result-page");
+    if (rp) rp.classList.toggle("elder-show-details", state.elderShowDetails);
+    const btn = $("btn-elder-toggle-details");
+    if (btn) {
+      btn.setAttribute("aria-expanded", String(state.elderShowDetails));
+      btn.textContent = state.elderShowDetails
+        ? "收起明细，回到大字结论"
+        : "展开查看 / 修改具体项目和买价";
+    }
+    if (state.elderShowDetails) {
+      const qs = $("quote-section");
+      if (qs) qs.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  function buildElderSpokenScript(data) {
+    const { item, decision, depreciation, quote_items } = data;
+    const labelMap = {
+      replace: "建议直接换新，不要再修了",
+      negotiate: "先跟师傅砍价，谈下来再修",
+      repair: "价格比较合适，可以放心修",
+    };
+    const verdictSpoken = labelMap[decision.suggestion] || decision.suggestion_label;
+    const total = Math.round(Number(decision.total_quote_amount || 0));
+    const residual = Math.round(Number(depreciation.residual_value || 0));
+    const overpay = Math.round(Number(decision.estimated_overpay || 0));
+    const flagged = (quote_items || []).filter((qi) => qi.verdict === "suspicious");
+
+    const parts = [
+      `您好，帮您核完价了。结论是：${verdictSpoken}。`,
+      `师傅一共报了 ${total} 块钱，您这台${item.category}现在大概还值 ${residual} 块钱，维修费占了残值的 ${decision.repair_to_residual_percent}%。`,
+    ];
+    if (overpay > 0) {
+      const itemNames = flagged.map((f) => f.name).slice(0, 2).join("和");
+      parts.push(
+        itemNames
+          ? `其中${itemNames}比常见价偏高，一共多算了大概 ${overpay} 块钱。`
+          : `其中有项目比常见价多算了大概 ${overpay} 块钱。`
+      );
+    }
+    if (decision.suggestion !== "repair" || overpay >= 200) {
+      parts.push(
+        "建议您先别急着付钱，可以直接跟师傅说：师傅您稍等，这电器是孩子买的，他让我先把报价发他看一眼，您先别拆机。"
+      );
+    } else {
+      parts.push("修完记得当场通电试一下，没问题再付款。");
+    }
+    return parts.join("");
+  }
+
+  function renderElderHero(data) {
+    const hero = $("elder-verdict-hero");
+    if (!hero || !data) return;
+    const { item, decision, depreciation, quote_items } = data;
+
+    hero.classList.remove("tone-replace", "tone-negotiate", "tone-repair");
+    hero.classList.add(`tone-${decision.suggestion}`);
+
+    const badgeMap = {
+      replace: "高价预警 · 不建议修",
+      negotiate: "报价偏高 · 先砍价",
+      repair: "价格合理 · 可以修",
+    };
+    const headlineMap = {
+      replace: "建议直接换新",
+      negotiate: "先砍价再决定修",
+      repair: "可以放心修",
+    };
+
+    $("elder-verdict-badge").textContent = badgeMap[decision.suggestion] || "核查结论";
+    $("elder-device-name").textContent = `${item.category} · 已用约 ${depreciation.age_years} 年`;
+    $("elder-verdict-word").textContent = headlineMap[decision.suggestion] || decision.suggestion_label;
+
+    const totalText = formatMoney(decision.total_quote_amount);
+    const residualText = formatMoney(depreciation.residual_value);
+    const overpayVal = Number(decision.estimated_overpay || 0);
+    const overpayText = overpayVal > 0 ? `，其中偏贵项多算了约 ${formatMoney(overpayVal)}` : "";
+
+    let plainSummary = "";
+    if (decision.suggestion === "replace") {
+      plainSummary = `师傅报 ${totalText}，这台${item.category}现在大概只值 ${residualText}（维修费占了 ${decision.repair_to_residual_percent}%）${overpayText}，修起来不划算。`;
+    } else if (decision.suggestion === "negotiate") {
+      plainSummary = `师傅报 ${totalText}，这台${item.category}大概还值 ${residualText}（占比 ${decision.repair_to_residual_percent}%）${overpayText}，建议把价格谈下来再修。`;
+    } else {
+      plainSummary = `师傅报 ${totalText}，这台${item.category}大概还值 ${residualText}（占比 ${decision.repair_to_residual_percent}%），价格在常见范围内，可以修。`;
+    }
+    $("elder-plain-summary").textContent = plainSummary;
+
+    $("elder-kpi-quote").textContent = totalText;
+    $("elder-kpi-residual").textContent = residualText;
+    $("elder-kpi-overpay").textContent = overpayVal > 0 ? formatMoney(overpayVal) : "未超常见价";
+    $("elder-kpi-overpay-box").classList.toggle("has-overpay", overpayVal > 0);
+
+    const calmBox = $("elder-calm-box");
+    const showCalm = decision.suggestion !== "repair" || overpayVal >= 200;
+    calmBox.classList.toggle("hidden", !showCalm);
+
+    const flagged = (quote_items || []).filter((qi) => qi.verdict === "suspicious");
+    const abBox = $("elder-abnormal-box");
+    const abList = $("elder-abnormal-list");
+    if (flagged.length > 0) {
+      abList.innerHTML = flagged
+        .map((qi) => {
+          const refRange = qi.ref_range
+            ? `常见价 ${formatMoney(qi.ref_range.low)}–${formatMoney(qi.ref_range.high)}`
+            : "偏高";
+          const over = qi.overpay_amount > 0 ? `，多算约 ${formatMoney(qi.overpay_amount)}` : "";
+          return `<li><strong>${escapeHtml(qi.name)}</strong>：师傅报 <strong class="num">${formatMoney(
+            qi.amount
+          )}</strong>（${refRange}${over}）</li>`;
+        })
+        .join("");
+      abBox.classList.remove("hidden");
+    } else {
+      abList.innerHTML = "";
+      abBox.classList.add("hidden");
+    }
+  }
+
+  function toggleElderSpeak() {
+    if (!("speechSynthesis" in window)) {
+      showToast("当前浏览器暂不支持语音朗读");
+      return;
+    }
+    if (!state.assessment) return;
+    const synth = window.speechSynthesis;
+    if (synth.speaking) {
+      stopSpeaking();
+      return;
+    }
+    const text = buildElderSpokenScript(state.assessment);
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "zh-CN";
+    utter.rate = 0.88;
+    utter.onend = () => stopSpeaking();
+    utter.onerror = () => stopSpeaking();
+    const elderLabel = $("btn-elder-speak-label");
+    if (elderLabel) elderLabel.textContent = "停止朗读";
+    synth.speak(utter);
+  }
+
+  function updateSpokenSourceBanner() {
+    const banner = $("spoken-source-banner");
+    const textEl = $("spoken-source-text");
+    if (!banner || !textEl) return;
+    if (state.spokenSourceText) {
+      textEl.textContent = `原话：“${state.spokenSourceText}”。如有出入，下方数字都能直接点着修改。`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+  }
+
+  function chineseNumToArabic(str) {
+    const digitMap = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+    const unitMap = { 十: 10, 百: 100, 千: 1000, 万: 10000 };
+    if (/^\d+(?:\.\d+)?$/.test(str)) return Number(str);
+    if (str === "半") return 0.5;
+    let total = 0;
+    let current = 0;
+    let lastUnit = 1;
+    let hasUnit = false;
+    for (let i = 0; i < str.length; i += 1) {
+      const ch = str[i];
+      if (ch in digitMap) {
+        current = digitMap[ch];
+      } else if (ch in unitMap) {
+        hasUnit = true;
+        const unit = unitMap[ch];
+        if (current === 0 && unit === 10 && total === 0) {
+          current = 1;
+        }
+        total += current * unit;
+        current = 0;
+        lastUnit = unit;
+      }
+    }
+    if (current > 0) {
+      if (hasUnit && lastUnit >= 100 && !str.includes("零")) {
+        total += current * (lastUnit / 10);
+      } else {
+        total += current;
+      }
+    }
+    return total;
+  }
+
+  function normalizeChineseNumbers(raw) {
+    let text = String(raw || "");
+    text = text.replace(/([一二两三四五六七八九十])年半/g, (_, n) => `${chineseNumToArabic(n) + 0.5}年`);
+    text = text.replace(/半年/g, "0.5年");
+    text = text.replace(/([一二两三四五六七八九十百千万零〇]+)(?=\s*(?:块钱?|元|买|购|入|收|年|米|个|套|根|压|斤|组|片|台|左右|多|上下|[，,、。；;\s]|$))/g, (match) => {
+      if (match.length === 1 && !/[一二两三四五六七八九十]/.test(match)) return match;
+      const val = chineseNumToArabic(match);
+      return val > 0 ? String(val) : match;
+    });
+    return text;
+  }
+
+  function parseSpokenQuote(rawText) {
+    const original = String(rawText || "").trim();
+    if (!original) {
+      return { ok: false, reason: "请先说出或输入师傅的口头报价" };
+    }
+    const text = normalizeChineseNumbers(original);
+
+    // 1. Detect category
+    const categoryRules = [
+      { cat: "空调", re: /空调|挂机|柜机|加氟|雪种|制冷剂|冷媒|压缩机|外机|铜管/ },
+      { cat: "洗衣机", re: /洗衣机|滚筒|波轮|排水泵|排水阀|门封圈|内筒|脱水/ },
+      { cat: "热水器", re: /热水器|镁棒|加热管|发热管|内胆|点火器|混水阀|安全阀|水流传感器/ },
+      { cat: "冰箱", re: /冰箱|冰柜|冷柜|门封条|化霜|制冷系统/ },
+      { cat: "油烟机", re: /油烟机|抽油烟机|烟机|叶轮|风轮|止逆阀|止回阀/ },
+    ];
+    let category = "空调";
+    let categoryMatched = false;
+    for (const rule of categoryRules) {
+      if (rule.re.test(text)) {
+        category = rule.cat;
+        categoryMatched = true;
+        break;
+      }
+    }
+
+    const defaultPrices = { 空调: 3500, 洗衣机: 2500, 热水器: 1800, 冰箱: 3200, 油烟机: 2200 };
+    const defaultNames = {
+      空调: "家用空调",
+      洗衣机: "家用洗衣机",
+      热水器: "家用热水器",
+      冰箱: "家用冰箱",
+      油烟机: "厨房油烟机",
+    };
+
+    // 2. Extract age & purchase price, and remove those clauses before line-item parsing
+    let working = text;
+    let ageYears = 4;
+    let inferredAge = true;
+    const ageRe = /(?:已经?|大概|大约|差不多)?(?:用了|使用|买了|买来|用了快|快)\s*(\d+(?:\.\d+)?)\s*年(?:多|左右)?/;
+    const ageMatch = working.match(ageRe);
+    if (ageMatch) {
+      const parsedAge = parseFloat(ageMatch[1]);
+      if (Number.isFinite(parsedAge) && parsedAge > 0 && parsedAge <= 30) {
+        ageYears = parsedAge;
+        inferredAge = false;
+      }
+      working = working.replace(ageMatch[0], "，");
+    }
+
+    let purchasePrice = defaultPrices[category] || 2500;
+    let inferredPrice = true;
+    const pricePatterns = [
+      /(?:当年|原价|买的时候|买成|花了|购入|新机|买价)\s*(?:大概|大约|差不多|花了)?\s*(\d+(?:\.\d+)?)\s*(?:块钱?|元)?(?:买的|购入|入手)?/,
+      /(\d+(?:\.\d+)?)\s*(?:块钱?|元)?\s*(?:买的|购入|入手)/,
+    ];
+    for (const re of pricePatterns) {
+      const m = working.match(re);
+      if (m) {
+        const val = parseFloat(m[1]);
+        if (Number.isFinite(val) && val >= 200) {
+          purchasePrice = val;
+          inferredPrice = false;
+          working = working.replace(m[0], "，");
+          break;
+        }
+      }
+    }
+
+    // Focus on part after "师傅说/报价/要" if present, while preserving items before it if none after
+    const splitAfterMaster = working.split(/师傅(?:口头)?(?:说|报|报价|开口|要价|让|收)?[：:，,\s]*/);
+    const itemSource = splitAfterMaster.length > 1 ? splitAfterMaster.slice(1).join("，") : working;
+
+    const rawSegments = itemSource
+      .split(/[，,、。；;！!\n]+|(?:以及|加上|再加|还有|另外|再加上)/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const items = [];
+    let fallbackTotal = null;
+
+    rawSegments.forEach((seg) => {
+      if (/^(?:修|家里|我家|我这台)?(?:空调|洗衣机|热水器|冰箱|油烟机)$/.test(seg)) return;
+
+      const isSummaryTotal = /^(?:一共|总共|合计|总计|共要|总共要|一共要|全部|总价)/.test(seg);
+      // Extract optional quantity + unit like "3米" / "2个"
+      let quantity = 1;
+      let unitNote = "";
+      let cleanedSeg = seg;
+      const qtyMatch = cleanedSeg.match(/(\d+(?:\.\d+)?)\s*(米|个|套|根|压|斤|组|片|台)/);
+      if (qtyMatch) {
+        const qVal = parseFloat(qtyMatch[1]);
+        if (Number.isFinite(qVal) && qVal > 0 && qVal <= 50) {
+          quantity = qVal;
+          unitNote = `${qVal}${qtyMatch[2]}`;
+          cleanedSeg = cleanedSeg.replace(qtyMatch[0], " ");
+        }
+      }
+
+      // Extract money amount (last numeric value in the segment)
+      const numMatches = [...cleanedSeg.matchAll(/(\d+(?:\.\d+)?)\s*(?:块钱?|元)?/g)];
+      if (numMatches.length === 0) return;
+      const lastNum = numMatches[numMatches.length - 1];
+      const amount = parseFloat(lastNum[1]);
+      if (!Number.isFinite(amount) || amount <= 0) return;
+
+      if (isSummaryTotal) {
+        fallbackTotal = amount;
+        return;
+      }
+
+      let namePart = cleanedSeg
+        .slice(0, lastNum.index)
+        .replace(/(?:收了?|要了?|报了?|报价|大约|大概|差不多|一共|总共|¥|￥|是|为|价格|费用)$/g, "")
+        .replace(/^(?:师傅口头说|师傅说|他说|说要|需要|帮我|给我|还有|再|把|修|家里|我家|这台)/g, "")
+        .replace(/^(?:空调|洗衣机|热水器|冰箱|油烟机)(?:要|说|需要)?/, "")
+        .trim();
+
+      if (!namePart) {
+        namePart = "维修项目";
+      }
+
+      const unitPrice = Math.round((amount / quantity) * 100) / 100;
+      items.push({
+        name: namePart,
+        description: unitNote ? `口头报价 · ${unitNote}` : "口头报价",
+        quantity,
+        unit_price: unitPrice,
+        amount,
+        confidence: 1.0,
+        lastEdited: "amount",
+      });
+    });
+
+    if (items.length === 0 && fallbackTotal) {
+      items.push({
+        name: "综合维修报价",
+        description: "师傅口头总报价",
+        quantity: 1,
+        unit_price: fallbackTotal,
+        amount: fallbackTotal,
+        confidence: 0.9,
+        lastEdited: "amount",
+      });
+    }
+
+    if (items.length === 0) {
+      // Last resort: check if there's any standalone amount left in working text
+      const anyNum = working.match(/(\d+(?:\.\d+)?)\s*(?:块钱?|元)?/);
+      if (anyNum) {
+        const amt = parseFloat(anyNum[1]);
+        if (Number.isFinite(amt) && amt > 0) {
+          items.push({
+            name: "综合维修报价",
+            description: "师傅口头报价",
+            quantity: 1,
+            unit_price: amt,
+            amount: amt,
+            confidence: 0.85,
+            lastEdited: "amount",
+          });
+        }
+      }
+    }
+
+    if (items.length === 0) {
+      return {
+        ok: false,
+        reason: "还没听出具体金额，例如可以说「换主板800、加氟300」",
+      };
+    }
+
+    const totalAmount = items.reduce((sum, it) => sum + Number(it.amount || 0), 0);
+    return {
+      ok: true,
+      category,
+      categoryMatched,
+      itemName: defaultNames[category] || "家用电器",
+      ageYears,
+      inferredAge,
+      purchasePrice,
+      inferredPrice,
+      items,
+      totalAmount,
+    };
+  }
+
+  function updateVoiceLivePreview() {
+    const textarea = $("voice-transcript");
+    const preview = $("voice-live-preview");
+    if (!textarea || !preview) return;
+    const raw = textarea.value.trim();
+    if (!raw) {
+      preview.classList.add("hidden");
+      preview.innerHTML = "";
+      return;
+    }
+    const parsed = parseSpokenQuote(raw);
+    preview.classList.remove("hidden");
+    if (!parsed.ok) {
+      preview.innerHTML = `<span>${escapeHtml(parsed.reason)}</span>`;
+      return;
+    }
+    const priceHint = parsed.inferredPrice ? `按常见价 ${formatMoney(parsed.purchasePrice)} 估算` : `买价 ${formatMoney(parsed.purchasePrice)}`;
+    const ageHint = parsed.inferredAge ? `暂按 ${parsed.ageYears} 年估算` : `已用 ${parsed.ageYears} 年`;
+    preview.innerHTML = `
+      <span>已听懂：</span>
+      <span class="voice-preview-chip">${escapeHtml(parsed.category)}</span>
+      <span class="voice-preview-chip">${escapeHtml(ageHint)}</span>
+      <span class="voice-preview-chip">${escapeHtml(priceHint)}</span>
+      <span class="voice-preview-chip num">${parsed.items.length} 项 · 合计 ${formatMoney(parsed.totalAmount)}</span>
+    `;
+  }
+
+  function stopVoiceRecording() {
+    if (state.voiceRecognition) {
+      try {
+        state.voiceRecognition.stop();
+      } catch {
+        // Ignore stop errors
+      }
+    }
+    state.isListening = false;
+    const btn = $("btn-voice-record");
+    if (btn) {
+      btn.classList.remove("is-listening");
+      btn.setAttribute("aria-pressed", "false");
+    }
+    const lbl = $("voice-record-label");
+    if (lbl) lbl.textContent = "点一下开始说话";
+  }
+
+  function toggleVoiceRecording() {
+    const statusEl = $("voice-status");
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      if (statusEl) {
+        statusEl.textContent =
+          "当前浏览器暂不支持麦克风语音识别，您可以直接点下方示例体验，或用手机输入法语音键说完点「听懂了，立即查价」。";
+        statusEl.classList.remove("hidden");
+      }
+      return;
+    }
+    if (state.isListening) {
+      stopVoiceRecording();
+      return;
+    }
+    if (statusEl) statusEl.classList.add("hidden");
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = "zh-CN";
+      rec.interimResults = true;
+      rec.continuous = false;
+      state.voiceRecognition = rec;
+      state.isListening = true;
+
+      const btn = $("btn-voice-record");
+      if (btn) {
+        btn.classList.add("is-listening");
+        btn.setAttribute("aria-pressed", "true");
+      }
+      const lbl = $("voice-record-label");
+      if (lbl) lbl.textContent = "正在听您说… 说完点一下停止";
+
+      const baseText = $("voice-transcript").value.trim();
+      rec.onresult = (event) => {
+        let spoken = "";
+        for (let i = 0; i < event.results.length; i += 1) {
+          spoken += event.results[i][0].transcript;
+        }
+        $("voice-transcript").value = baseText ? `${baseText}，${spoken}` : spoken;
+        updateVoiceLivePreview();
+      };
+      rec.onerror = (event) => {
+        stopVoiceRecording();
+        if (statusEl) {
+          statusEl.textContent =
+            event.error === "not-allowed"
+              ? "未开启麦克风权限。您可以点下方示例体验，或用手机输入法语音键输入。"
+              : "刚才没听清，可以再点一次重说，或直接点下方示例试试。";
+          statusEl.classList.remove("hidden");
+        }
+      };
+      rec.onend = () => {
+        stopVoiceRecording();
+        updateVoiceLivePreview();
+      };
+      rec.start();
+    } catch {
+      stopVoiceRecording();
+      if (statusEl) {
+        statusEl.textContent = "语音启动失败，请直接打字或点下方示例体验。";
+        statusEl.classList.remove("hidden");
+      }
+    }
+  }
+
+  function submitSpokenQuote() {
+    stopVoiceRecording();
+    const raw = ($("voice-transcript").value || "").trim();
+    const parsed = parseSpokenQuote(raw);
+    const statusEl = $("voice-status");
+    if (!parsed.ok) {
+      if (statusEl) {
+        statusEl.textContent = parsed.reason;
+        statusEl.classList.remove("hidden");
+      }
+      showToast(parsed.reason);
+      return;
+    }
+    if (statusEl) statusEl.classList.add("hidden");
+
+    const defaultLife = state.defaultLifeYears[parsed.category] || 10;
+    state.activePresetId = null;
+    updateActivePresetButtons();
+    state.currentRecordId = null;
+    state.rawImagePath = "";
+    state.parseWarning = null;
+    state.needsManualEntry = false;
+    state.spokenSourceText = raw;
+
+    state.item = {
+      name: parsed.itemName,
+      category: parsed.category,
+      purchase_date: yearsAgoISO(parsed.ageYears),
+      purchase_price: parsed.purchasePrice,
+      expected_life_years: defaultLife,
+      repair_count: 0,
+    };
+    state.expandedBasisRows.clear();
+    state.quoteItems = parsed.items;
+
+    syncItemFormFromState();
+    updateImagePreviewUI();
+    updateWarningBannerUI();
+    updateSpokenSourceBanner();
+    switchPage("result", "#result");
+    renderQuoteTable();
+    triggerAssessment(true);
+    showToast(`已从口头报价提取 ${parsed.items.length} 项明细`);
   }
 
   function openFamilyModal() {
@@ -1477,7 +2074,7 @@
     if (!text) return;
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = "zh-CN";
-    utter.rate = 0.95;
+    utter.rate = 0.88;
     utter.onend = () => stopSpeaking();
     utter.onerror = () => stopSpeaking();
     $("btn-speak-label").textContent = "停止朗读";
@@ -1538,13 +2135,23 @@
   }
 
   function setEntryTab(tab) {
-    const isUpload = tab === "upload";
-    $("tab-upload").classList.toggle("active", isUpload);
-    $("tab-upload").setAttribute("aria-selected", String(isUpload));
-    $("tab-manual").classList.toggle("active", !isUpload);
-    $("tab-manual").setAttribute("aria-selected", String(!isUpload));
-    $("panel-upload").classList.toggle("hidden", !isUpload);
-    $("panel-manual").classList.toggle("hidden", isUpload);
+    const tabs = ["upload", "voice", "manual"];
+    const activeTab = tabs.includes(tab) ? tab : "upload";
+    tabs.forEach((t) => {
+      const isActive = t === activeTab;
+      const btn = $(`tab-${t}`);
+      const panel = $(`panel-${t}`);
+      if (btn) {
+        btn.classList.toggle("active", isActive);
+        btn.setAttribute("aria-selected", String(isActive));
+      }
+      if (panel) {
+        panel.classList.toggle("hidden", !isActive);
+      }
+    });
+    if (activeTab !== "voice") {
+      stopVoiceRecording();
+    }
   }
 
   async function restoreFromHash() {
@@ -1569,8 +2176,35 @@
     $("brand-home").addEventListener("click", () => switchPage("upload"));
     $("btn-back-upload").addEventListener("click", () => switchPage("upload"));
 
+    $("btn-elder-mode").addEventListener("click", () => {
+      applyElderMode(!state.elderMode, { persist: true, toast: true });
+    });
+    $("btn-elder-toggle-details").addEventListener("click", toggleElderDetails);
+    $("btn-elder-speak").addEventListener("click", toggleElderSpeak);
+    $("btn-elder-poster").addEventListener("click", () => {
+      openFamilyModal();
+      setFamilyModalTab("poster");
+    });
+
     $("tab-upload").addEventListener("click", () => setEntryTab("upload"));
+    $("tab-voice").addEventListener("click", () => setEntryTab("voice"));
     $("tab-manual").addEventListener("click", () => setEntryTab("manual"));
+
+    $("btn-voice-record").addEventListener("click", toggleVoiceRecording);
+    $("voice-transcript").addEventListener("input", updateVoiceLivePreview);
+    $("btn-voice-submit").addEventListener("click", submitSpokenQuote);
+    document.querySelectorAll("[data-voice-sample]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("voice-transcript").value = btn.dataset.voiceSample || "";
+        $("voice-status").classList.add("hidden");
+        updateVoiceLivePreview();
+      });
+    });
+    $("btn-re-speak").addEventListener("click", () => {
+      switchPage("upload");
+      setEntryTab("voice");
+      $("voice-transcript").focus();
+    });
 
     $("demo-mode-toggle").addEventListener("change", (e) => {
       state.demoMode = e.target.checked;
@@ -1764,6 +2398,13 @@
 
   async function init() {
     bindEvents();
+    try {
+      if (localStorage.getItem(ELDER_MODE_STORAGE_KEY) === "1") {
+        applyElderMode(true, { persist: false, toast: false });
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
     renderLocalFeedbackSummary();
     await loadPresets();
     await restoreFromHash();

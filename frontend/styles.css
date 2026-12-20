@@ -2806,3 +2806,649 @@ input[type="number"] {
     bottom: 78px;
   }
 }
+
+
+/* ==================== Topbar Elder Mode Toggle ==================== */
+.elder-toggle-btn {
+  white-space: nowrap;
+}
+
+.elder-toggle-btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.elder-toggle-btn[aria-pressed="true"]:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+/* ==================== Spoken Quote (Voice-to-Schema) Panel ==================== */
+.voice-box {
+  padding: 20px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.voice-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.voice-title {
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.voice-sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.btn-voice {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1.5px solid #a8cfcc;
+  min-height: 50px;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: var(--radius-md);
+}
+
+.btn-voice:hover {
+  background: #d8ecea;
+  border-color: var(--accent);
+}
+
+.btn-voice.is-listening {
+  background: var(--replace);
+  border-color: var(--replace);
+  color: #fff;
+  box-shadow: 0 0 0 4px rgba(185, 28, 28, 0.16);
+}
+
+.voice-mic-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.voice-box textarea {
+  width: 100%;
+  min-height: 86px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.voice-box textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.voice-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid #b9dad7;
+  font-size: 13px;
+  color: var(--accent);
+  line-height: 1.5;
+}
+
+.voice-preview-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid #b9dad7;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.voice-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.voice-examples-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.voice-example-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.voice-chip {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.voice-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.spoken-strip {
+  background: var(--accent-soft);
+  border-color: #b9dad7;
+  color: #0b3f3d;
+}
+
+.spoken-strip .alert-icon {
+  color: var(--accent);
+}
+
+/* ==================== Elder Care Mode (One-Focus Large Text) ==================== */
+.elder-hero-card {
+  display: none;
+}
+
+body.elder-mode {
+  font-size: 19px;
+  line-height: 1.65;
+}
+
+body.elder-mode .brand-title {
+  font-size: 20px;
+}
+
+body.elder-mode .brand-sub {
+  display: none;
+}
+
+body.elder-mode .mode-switch {
+  display: none;
+}
+
+/* Upload page: One-thing-per-screen centered single column */
+body.elder-mode .workbench-hero {
+  grid-template-columns: 1fr;
+  max-width: 740px;
+  margin-left: auto;
+  margin-right: auto;
+  gap: 28px;
+}
+
+body.elder-mode .hero-headline {
+  font-size: 32px;
+  line-height: 1.28;
+}
+
+body.elder-mode .hero-lead {
+  font-size: 19px;
+  line-height: 1.65;
+}
+
+body.elder-mode .entry-tabs {
+  gap: 8px;
+  padding: 6px;
+}
+
+body.elder-mode .entry-tab {
+  min-height: 54px;
+  font-size: 18px;
+  font-weight: 700;
+  padding: 10px 12px;
+}
+
+body.elder-mode .dropzone {
+  padding: 32px 20px;
+}
+
+body.elder-mode .dropzone-title {
+  font-size: 21px;
+}
+
+body.elder-mode .dropzone-hint {
+  font-size: 16px;
+}
+
+body.elder-mode .btn {
+  min-height: 52px;
+  font-size: 18px;
+  padding: 12px 18px;
+}
+
+body.elder-mode .btn-sm {
+  min-height: 44px;
+  font-size: 16px;
+  padding: 8px 14px;
+}
+
+body.elder-mode .voice-title {
+  font-size: 21px;
+}
+
+body.elder-mode .voice-sub,
+body.elder-mode .manual-note,
+body.elder-mode .section-desc,
+body.elder-mode .sheet-sub {
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+body.elder-mode .btn-voice {
+  min-height: 62px;
+  font-size: 20px;
+}
+
+body.elder-mode .voice-box textarea,
+body.elder-mode input[type="text"],
+body.elder-mode input[type="number"],
+body.elder-mode input[type="date"],
+body.elder-mode select {
+  font-size: 19px;
+  min-height: 52px;
+}
+
+body.elder-mode .voice-chip {
+  font-size: 16px;
+  padding: 10px 14px;
+}
+
+body.elder-mode .voice-preview {
+  font-size: 17px;
+}
+
+body.elder-mode .voice-preview-chip {
+  font-size: 16px;
+  padding: 4px 10px;
+}
+
+body.elder-mode .aside-head h2 {
+  font-size: 22px;
+}
+
+body.elder-mode .preset-btn {
+  padding: 16px;
+}
+
+body.elder-mode .preset-name {
+  font-size: 19px;
+}
+
+body.elder-mode .preset-stat,
+body.elder-mode .tag {
+  font-size: 15px;
+  padding: 4px 10px;
+}
+
+body.elder-mode .ledger-section {
+  max-width: 740px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Result page: Elder First-Screen One-Focus Verdict Hero */
+body.elder-mode .elder-hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 780px;
+  margin-left: auto;
+  margin-right: auto;
+  border-left: 6px solid var(--accent);
+  padding: 28px 26px;
+}
+
+body.elder-mode .elder-hero-card.tone-replace {
+  border-left-color: var(--replace);
+}
+
+body.elder-mode .elder-hero-card.tone-negotiate {
+  border-left-color: var(--negotiate);
+}
+
+body.elder-mode .elder-hero-card.tone-repair {
+  border-left-color: var(--repair);
+}
+
+.elder-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.elder-verdict-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.elder-hero-card.tone-replace .elder-verdict-badge {
+  background: var(--replace-soft);
+  color: var(--replace);
+}
+
+.elder-hero-card.tone-negotiate .elder-verdict-badge {
+  background: var(--negotiate-soft);
+  color: var(--negotiate);
+}
+
+.elder-hero-card.tone-repair .elder-verdict-badge {
+  background: var(--repair-soft);
+  color: var(--repair);
+}
+
+.elder-device-name {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.elder-verdict-headline {
+  font-size: 42px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.elder-hero-card.tone-replace .elder-verdict-headline {
+  color: var(--replace);
+}
+
+.elder-hero-card.tone-negotiate .elder-verdict-headline {
+  color: var(--negotiate);
+}
+
+.elder-hero-card.tone-repair .elder-verdict-headline {
+  color: var(--repair);
+}
+
+.elder-plain-summary {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.6;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.elder-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.elder-fig {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.elder-fig-k {
+  font-size: 16px;
+  color: var(--ink-secondary);
+}
+
+.elder-fig-v {
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.elder-fig-overpay.has-overpay {
+  background: var(--replace-soft);
+  border-color: var(--replace-border);
+}
+
+.elder-fig-overpay.has-overpay .elder-fig-k,
+.elder-fig-overpay.has-overpay .elder-fig-v {
+  color: var(--replace);
+}
+
+.elder-calm-box {
+  padding: 18px 20px;
+  border-radius: var(--radius-md);
+  background: var(--negotiate-soft);
+  border: 2px solid var(--negotiate-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.elder-calm-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #7c2d12;
+}
+
+.elder-calm-quote {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.55;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.elder-abnormal-box {
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  background: var(--replace-soft);
+  border: 1.5px solid var(--replace-border);
+}
+
+.elder-abnormal-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--replace);
+  margin-bottom: 8px;
+}
+
+.elder-abnormal-list {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 18px;
+  color: var(--ink);
+}
+
+.elder-primary-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.btn-elder-xl {
+  min-height: 62px !important;
+  font-size: 20px !important;
+  font-weight: 700;
+  border-radius: var(--radius-md);
+}
+
+.elder-details-toggle {
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+/* Hide dense secondary sheets on Elder first screen until toggled open */
+body.elder-mode #result-page:not(.elder-show-details) #quote-section,
+body.elder-mode #result-page:not(.elder-show-details) #item-section,
+body.elder-mode #result-page:not(.elder-show-details) #decision-section,
+body.elder-mode #result-page:not(.elder-show-details) #scripts-section,
+body.elder-mode #result-page:not(.elder-show-details) #feedback-section {
+  display: none;
+}
+
+body.elder-mode #result-page .result-bar-right .segmented,
+body.elder-mode #result-page .city-tier-wrap,
+body.elder-mode #result-page .verdict-basis-details,
+body.elder-mode #result-page #feedback-section,
+body.elder-mode #mobile-sticky-bar {
+  display: none !important;
+}
+
+body.elder-mode #result-page {
+  max-width: 780px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+body.elder-mode .big-pill {
+  min-height: 54px;
+  font-size: 18px;
+}
+
+body.elder-mode .dialogue-card {
+  font-size: 19px;
+  line-height: 1.65;
+  padding: 16px;
+}
+
+/* Mobile overrides for new voice panel & elder mode */
+@media (max-width: 760px) {
+  .topbar-inner {
+    gap: 6px;
+  }
+
+  .brand,
+  .brand-title,
+  .switch-label,
+  .elder-toggle-btn,
+  #btn-open-references,
+  .section-bar .btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .topbar-actions {
+    gap: 5px;
+  }
+
+  .mode-switch {
+    padding: 5px 7px;
+    gap: 5px;
+    font-size: 12px;
+  }
+
+  .elder-toggle-btn,
+  #btn-open-references {
+    padding: 5px 8px;
+    font-size: 12px;
+    gap: 4px;
+  }
+
+  .elder-toggle-btn svg,
+  #btn-open-references svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .spoken-strip {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+  }
+
+  .spoken-strip .btn {
+    width: 100%;
+  }
+
+  .entry-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .entry-tab {
+    padding: 8px 4px;
+    font-size: 13px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .voice-box {
+    padding: 14px;
+  }
+
+  .voice-box textarea {
+    font-size: 16px;
+  }
+
+  body.elder-mode .hero-headline {
+    font-size: 27px;
+  }
+
+  body.elder-mode .entry-tabs {
+    grid-template-columns: 1fr;
+  }
+
+  body.elder-mode .entry-tab {
+    font-size: 19px;
+  }
+
+  body.elder-mode .elder-hero-card {
+    padding: 20px 16px;
+  }
+
+  body.elder-mode .elder-verdict-headline {
+    font-size: 36px;
+  }
+
+  body.elder-mode .elder-plain-summary,
+  body.elder-mode .elder-calm-quote {
+    font-size: 19px;
+  }
+
+  body.elder-mode .elder-figures {
+    grid-template-columns: 1fr;
+  }
+
+  body.elder-mode .elder-primary-actions {
+    grid-template-columns: 1fr;
+  }
+
+  body.elder-mode .btn-elder-xl {
+    min-height: 58px !important;
+    font-size: 19px !important;
+  }
+}
