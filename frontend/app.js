@@ -191,7 +191,7 @@
     status.textContent = state.demoMode
       ? `正在识别「${file.name}」…`
       : `正在通过多模态模型提取「${file.name}」…`;
-    status.classList.remove("hidden");
+    status.classList.remove("hidden", "is-error");
 
     const formData = new FormData();
     formData.append("file", file);
@@ -203,16 +203,19 @@
       if (!resp.ok) {
         const msg = parsed.detail || "图片格式或大小不符合要求，请更换清晰图片或改用手动录入";
         status.textContent = msg;
+        status.classList.add("is-error");
         status.classList.remove("hidden");
         showToast(msg);
         return;
       }
       status.classList.add("hidden");
+      status.classList.remove("is-error");
       state.activePresetId = parsed.suggested_preset_id || null;
       updateActivePresetButtons();
       applyParsedQuote(parsed, parsed.suggested_item || null, { hash: "#result" });
     } catch {
       status.classList.add("hidden");
+      status.classList.remove("is-error");
       showToast("识别请求失败，已转为手动录入");
       startManualEntry($("quick-category").value);
     }
