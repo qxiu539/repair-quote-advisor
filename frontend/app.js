@@ -1,6 +1,8 @@
 (() => {
   "use strict";
 
+  const FEEDBACK_STORAGE_KEY = "mingjiadan_price_feedback_v1";
+
   const state = {
     demoMode: true,
     categories: ["空调", "洗衣机", "热水器", "冰箱", "油烟机"],
@@ -11,6 +13,9 @@
     rawImagePath: "",
     parseWarning: null,
     needsManualEntry: false,
+    cityTier: "tier2",
+    expandedBasisRows: new Set(),
+    lastPosterDataUrl: "",
     item: {
       name: "客厅 1.5 匹变频空调",
       category: "空调",
@@ -213,14 +218,22 @@
         ),
         repair_count: Number(suggestedItem.repair_count || 0),
       };
-    } else if (!state.item.purchase_date) {
-      state.item.purchase_date = yearsAgoISO(4);
+    } else {
+      if (parsed.suggested_category && state.categories.includes(parsed.suggested_category)) {
+        state.item.category = parsed.suggested_category;
+        state.item.expected_life_years = state.defaultLifeYears[parsed.suggested_category] || 10;
+        showToast(`已自动识别品类：${parsed.suggested_category}`);
+      }
+      if (!state.item.purchase_date) {
+        state.item.purchase_date = yearsAgoISO(4);
+      }
     }
 
     const items = Array.isArray(parsed.items) && parsed.items.length > 0
       ? parsed.items
       : [{ name: "", description: "", quantity: 1, unit_price: null, amount: null, confidence: 0.5 }];
 
+    state.expandedBasisRows.clear();
     state.quoteItems = items.map((qi) => ({
       name: qi.name ?? "",
       description: qi.description ?? "",
@@ -228,6 +241,7 @@
       unit_price: qi.unit_price === null || qi.unit_price === undefined ? "" : Number(qi.unit_price),
       amount: qi.amount === null || qi.amount === undefined ? "" : Number(qi.amount),
       confidence: qi.confidence === undefined ? 1.0 : Number(qi.confidence),
+      lastEdited: "unit_price",
     }));
 
     syncItemFormFromState();
@@ -269,8 +283,9 @@
       expected_life_years: defaultLife,
       repair_count: 0,
     };
+    state.expandedBasisRows.clear();
     state.quoteItems = [
-      { name: "上门费", description: "", quantity: 1, unit_price: 100, amount: 100, confidence: 1.0 },
+      { name: "上门费", description: "", quantity: 1, unit_price: 100, amount: 100, confidence: 1.0, lastEdited: "unit_price" },
     ];
 
     syncItemFormFromState();
@@ -348,7 +363,7 @@
     }
   }
 
-  function buildRangeCellHtml(ev, amountVal) {
+  function buildRangeCellHtml(ev, amountVal, idx) {
     if (!ev || !ev.matched || !ev.ref_range) {
       return `<span class="tag tag-unknown">待核实</span>`;
     }
@@ -359,16 +374,23 @@
     const widthPct = Math.max(8, Math.min(100 - leftPct, ((high - low) / scaleMax) * 100));
     const dotPct = Math.max(2, Math.min(98, (amt / scaleMax) * 100));
     const dotClass = ev.verdict === "suspicious" ? "is-suspicious" : "is-normal";
+    const isExpanded = state.expandedBasisRows.has(idx);
 
     return `
       <div class="range-cell" title="${escapeHtml(basis)}（更新：${escapeHtml(updated_at)}）">
         <div class="range-numbers">
           <span class="range-span num">${formatMoney(low)}–${formatMoney(high)}</span>
-          <span class="range-alias">${escapeHtml(matched_alias)}</span>
+          <span class="range-meta-right">
+            <span class="range-alias">${escapeHtml(matched_alias)}</span>
+            <button type="button" class="basis-toggle-btn" data-toggle-basis="${idx}" aria-expanded="${isExpanded ? "true" : "false"}">依据</button>
+          </span>
         </div>
         <div class="range-meter" aria-hidden="true">
           <div class="range-band" style="left: ${leftPct.toFixed(1)}%; width: ${widthPct.toFixed(1)}%;"></div>
           ${amt > 0 ? `<div class="range-dot ${dotClass}" style="left: ${dotPct.toFixed(1)}%;"></div>` : ""}
+        </div>
+        <div class="range-basis-detail ${isExpanded ? "" : "hidden"}">
+          ${escapeHtml(basis)}（更新：${escapeHtml(updated_at)}）
         </div>
       </div>
     `;
@@ -422,7 +444,11 @@
           <input type="text" class="cell-input" aria-label="备注说明" data-field="description" data-idx="${idx}" value="${escapeHtml(qi.description)}" placeholder="可选备注…" autocomplete="off" />
         </td>
         <td data-col="qty">
-          <input type="number" class="cell-input is-num" aria-label="数量" min="0.1" step="0.5" inputmode="decimal" data-field="quantity" data-idx="${idx}" value="${qi.quantity}" autocomplete="off" />
+          <div class="qty-stepper">
+            <button type="button" class="qty-step-btn" data-qty-idx="${idx}" data-qty-delta="-1" aria-label="减少数量">−</button>
+            <input type="number" class="cell-input is-num" aria-label="数量" min="0.5" step="0.5" inputmode="decimal" data-field="quantity" data-idx="${idx}" value="${qi.quantity}" autocomplete="off" />
+            <button type="button" class="qty-step-btn" data-qty-idx="${idx}" data-qty-delta="1" aria-label="增加数量">+</button>
+          </div>
         </td>
         <td data-col="unit">
           <input type="number" class="cell-input is-num ${isMissing ? "is-missing" : ""}" aria-label="单价" min="0" step="10" inputmode="decimal" data-field="unit_price" data-idx="${idx}" value="${qi.unit_price}" placeholder="待填" autocomplete="off" />
@@ -430,7 +456,7 @@
         <td data-col="amount">
           <input type="number" class="cell-input is-num ${isMissing ? "is-missing" : ""}" aria-label="金额" min="0" step="10" inputmode="decimal" data-field="amount" data-idx="${idx}" value="${qi.amount}" placeholder="待补录" autocomplete="off" />
         </td>
-        <td data-col="range">${buildRangeCellHtml(ev, qi.amount)}</td>
+        <td data-col="range">${buildRangeCellHtml(ev, qi.amount, idx)}</td>
         <td data-col="verdict">${buildVerdictCellHtml(qi, ev)}</td>
         <td data-col="remove">
           <button type="button" class="btn-icon" data-remove-idx="${idx}" aria-label="删除「${escapeHtml(qi.name || "此报价项")}」">
@@ -447,6 +473,16 @@
     tbody.querySelectorAll("input").forEach((input) => {
       input.addEventListener("input", handleQuoteCellInput);
     });
+    tbody.querySelectorAll("[data-qty-delta]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        const idx = Number(e.currentTarget.dataset.qtyIdx);
+        const delta = Number(e.currentTarget.dataset.qtyDelta);
+        const row = state.quoteItems[idx];
+        if (!row) return;
+        const nextQty = Math.max(0.5, Math.round((Number(row.quantity || 1) + delta) * 10) / 10);
+        applyQuantityChange(idx, nextQty);
+      });
+    });
     tbody.querySelectorAll("[data-remove-idx]").forEach((btn) => {
       btn.addEventListener("click", (e) => {
         const idx = Number(e.currentTarget.dataset.removeIdx);
@@ -455,10 +491,49 @@
           return;
         }
         state.quoteItems.splice(idx, 1);
+        state.expandedBasisRows.clear();
         renderQuoteTable();
         scheduleRecalculation();
       });
     });
+    bindBasisToggleButtons(tbody);
+  }
+
+  function bindBasisToggleButtons(scopeEl) {
+    scopeEl.querySelectorAll("[data-toggle-basis]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        const idx = Number(e.currentTarget.dataset.toggleBasis);
+        const cell = e.currentTarget.closest(".range-cell");
+        const detail = cell ? cell.querySelector(".range-basis-detail") : null;
+        if (!detail) return;
+        const willOpen = detail.classList.contains("hidden");
+        detail.classList.toggle("hidden", !willOpen);
+        e.currentTarget.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        if (willOpen) state.expandedBasisRows.add(idx);
+        else state.expandedBasisRows.delete(idx);
+      });
+    });
+  }
+
+  function applyQuantityChange(idx, nextQty) {
+    const row = state.quoteItems[idx];
+    if (!row) return;
+    row.quantity = Number.isFinite(nextQty) && nextQty > 0 ? nextQty : 1;
+    const qtyInput = document.querySelector(`input[data-field="quantity"][data-idx="${idx}"]`);
+    if (qtyInput && Number(qtyInput.value) !== row.quantity) {
+      qtyInput.value = row.quantity;
+    }
+
+    if (row.lastEdited === "amount" && row.amount !== "" && Number.isFinite(Number(row.amount))) {
+      row.unit_price = Number((Number(row.amount) / row.quantity).toFixed(2));
+      const unitInput = document.querySelector(`input[data-field="unit_price"][data-idx="${idx}"]`);
+      if (unitInput) unitInput.value = row.unit_price;
+    } else if (row.unit_price !== "" && Number.isFinite(Number(row.unit_price))) {
+      row.amount = Number((row.quantity * Number(row.unit_price)).toFixed(2));
+      const amtInput = document.querySelector(`input[data-field="amount"][data-idx="${idx}"]`);
+      if (amtInput) amtInput.value = row.amount;
+    }
+    scheduleRecalculation();
   }
 
   function handleQuoteCellInput(e) {
@@ -470,15 +545,13 @@
 
     if (field === "name" || field === "description") {
       row[field] = val;
+      if (field === "name") e.target.classList.remove("input-error");
     } else if (field === "quantity") {
       const q = parseFloat(val);
-      row.quantity = Number.isFinite(q) && q > 0 ? q : 1;
-      if (row.unit_price !== "" && Number.isFinite(Number(row.unit_price))) {
-        row.amount = Number((row.quantity * Number(row.unit_price)).toFixed(2));
-        const amtInput = document.querySelector(`input[data-field="amount"][data-idx="${idx}"]`);
-        if (amtInput) amtInput.value = row.amount;
-      }
+      applyQuantityChange(idx, Number.isFinite(q) && q > 0 ? q : 1);
+      return;
     } else if (field === "unit_price") {
+      row.lastEdited = "unit_price";
       row.unit_price = val === "" ? "" : parseFloat(val);
       if (val !== "" && Number.isFinite(Number(val))) {
         row.amount = Number((Number(row.quantity || 1) * Number(val)).toFixed(2));
@@ -491,6 +564,7 @@
         e.target.classList.remove("is-missing");
       }
     } else if (field === "amount") {
+      row.lastEdited = "amount";
       row.amount = val === "" ? "" : parseFloat(val);
       if (val !== "" && Number.isFinite(Number(val))) {
         row.confidence = 1.0;
@@ -506,6 +580,35 @@
     }
 
     scheduleRecalculation();
+  }
+
+  function updateValidationState(issues) {
+    const banner = $("input-validation-banner");
+    const textEl = $("input-validation-text");
+    const decisionCard = $("decision-section");
+    const stalePill = $("verdict-stale-pill");
+
+    const priceInput = $("item-price");
+    const priceMissing = !Number.isFinite(Number(state.item.purchase_price)) || Number(state.item.purchase_price) <= 0;
+    priceInput.classList.toggle("input-error", priceMissing);
+
+    const hasAnyName = state.quoteItems.some((qi) => String(qi.name || "").trim().length > 0);
+    document.querySelectorAll('#quote-items-tbody input[data-field="name"]').forEach((inp) => {
+      inp.classList.toggle("input-error", !hasAnyName);
+    });
+
+    if (issues.length > 0) {
+      textEl.textContent = issues.join("；") + "。补全后将立即重算残值与结论。";
+      banner.classList.remove("hidden");
+      decisionCard.classList.add("is-stale");
+      stalePill.classList.remove("hidden");
+      return false;
+    }
+
+    banner.classList.add("hidden");
+    decisionCard.classList.remove("is-stale");
+    stalePill.classList.add("hidden");
+    return true;
   }
 
   function scheduleRecalculation() {
@@ -525,11 +628,14 @@
         confidence: Number.isFinite(Number(qi.confidence)) ? Number(qi.confidence) : 1.0,
       }));
 
-    if (validItems.length === 0) return;
-
     const purchasePrice = Number(state.item.purchase_price);
     const expectedLife = Number(state.item.expected_life_years);
-    if (!Number.isFinite(purchasePrice) || purchasePrice <= 0 || !state.item.purchase_date) {
+    const issues = [];
+    if (validItems.length === 0) issues.push("请至少填写一项「收费项目名称」");
+    if (!Number.isFinite(purchasePrice) || purchasePrice <= 0) issues.push("请填写大于 0 的「当年大概购买价」");
+    if (!state.item.purchase_date) issues.push("请选择「大概使用年限」或「精确购买日期」");
+
+    if (!updateValidationState(issues)) {
       return;
     }
 
@@ -544,6 +650,7 @@
       },
       quote_items: validItems,
       raw_image_path: state.rawImagePath,
+      city_tier: state.cityTier,
       save_record: saveRecord,
       record_id: state.currentRecordId,
     };
@@ -587,10 +694,11 @@
 
       const cells = tr.querySelectorAll("td");
       if (cells.length >= 7) {
-        cells[5].innerHTML = buildRangeCellHtml(ev, qi.amount);
+        cells[5].innerHTML = buildRangeCellHtml(ev, qi.amount, idx);
         cells[6].innerHTML = buildVerdictCellHtml(qi, ev);
       }
     });
+    bindBasisToggleButtons(tbody);
   }
 
   function renderAssessment(data) {
@@ -630,6 +738,14 @@
     $("decision-percent").textContent = `${decision.repair_to_residual_percent}%`;
     $("decision-reason").textContent = decision.reason;
 
+    const historyWarnBox = $("repair-history-warning");
+    if (decision.repair_history_warning) {
+      $("repair-history-warning-text").textContent = decision.repair_history_warning;
+      historyWarnBox.classList.remove("hidden");
+    } else {
+      historyWarnBox.classList.add("hidden");
+    }
+
     $("kpi-quote").textContent = formatMoney(decision.total_quote_amount);
     $("kpi-residual").textContent = formatMoney(depreciation.residual_value);
     $("kpi-percent").textContent = `${decision.repair_to_residual_percent}%`;
@@ -662,6 +778,9 @@
     } else {
       refBar.classList.add("hidden");
     }
+
+    renderVerdictBasisDetails(data);
+    syncFeedbackItemSuggestions(data);
 
     // Scripts
     const abnormalList = $("abnormal-scripts-list");
@@ -699,6 +818,458 @@
       checklistEl.appendChild(li);
     });
     updateChecklistProgress();
+  }
+
+  function renderVerdictBasisDetails(data) {
+    const body = $("verdict-basis-body");
+    if (!body) return;
+    const { decision, depreciation, quote_items } = data;
+    const rules = [
+      { id: "R1", text: "R1：报价 ≥ 残值 60% → 建议换新" },
+      { id: "R2", text: "R2：剩余寿命 < 2 年且报价 > 残值 30% → 建议换新" },
+      { id: "R3", text: "R3：报价 ≤ 残值 30% 且剩余寿命 ≥ 2 年 → 建议修" },
+      { id: "R4", text: "R4：其余区间 → 先砍价再修（压到残值 30% 内）" },
+    ];
+    const matchedItems = (quote_items || []).filter((qi) => qi.matched && qi.ref_range);
+    const sourcesHtml = matchedItems.length
+      ? `<ul class="basis-sources-list">${matchedItems
+          .map(
+            (qi) =>
+              `<li><strong>${escapeHtml(qi.name)}</strong>（参考 ${formatMoney(qi.ref_range.low)}–${formatMoney(
+                qi.ref_range.high
+              )}）：${escapeHtml(qi.ref_range.basis)}（更新：${escapeHtml(qi.ref_range.updated_at)}）</li>`
+          )
+          .join("")}</ul>`
+      : `<div>当前未命中本地参考价条目，所有未收录项目均按「待核实」处理，不编造区间。</div>`;
+
+    body.innerHTML = `
+      <div>
+        <div class="basis-block-title">1. 直线折旧计算与行业寿命标准</div>
+        <div class="num">
+          当前估算残值 = ${formatMoney(depreciation.purchase_price)} × max(0.1, 1 − ${depreciation.age_years} ÷ ${
+            depreciation.expected_life_years
+          }) = <strong>${formatMoney(depreciation.residual_value)}</strong>（剩余预期寿命 ${depreciation.remaining_years} 年）
+        </div>
+        <div>默认预期寿命参考中国家用电器协会《家用电器安全使用年限》团体标准。</div>
+      </div>
+      <div>
+        <div class="basis-block-title">2. 四条固定决策规则（当前触发：${escapeHtml(decision.rule_id)}）</div>
+        <div class="basis-rules-grid">
+          ${rules
+            .map(
+              (r) =>
+                `<div class="basis-rule-pill ${r.id === decision.rule_id ? "is-active" : ""}">${escapeHtml(
+                  r.text
+                )}</div>`
+            )
+            .join("")}
+        </div>
+      </div>
+      <div>
+        <div class="basis-block-title">3. 本次命中的参考价出处</div>
+        ${sourcesHtml}
+      </div>
+    `;
+  }
+
+  function syncFeedbackItemSuggestions(data) {
+    const dl = $("fb-item-suggestions");
+    const input = $("fb-item-name");
+    if (!dl || !input) return;
+    const names = (data.quote_items || []).map((qi) => qi.name).filter(Boolean);
+    dl.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+    if (!input.value && names.length > 0) {
+      input.value = names[0];
+    }
+  }
+
+  function loadLocalFeedbacks() {
+    try {
+      const raw = localStorage.getItem(FEEDBACK_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalFeedback(entry) {
+    const list = loadLocalFeedbacks();
+    list.unshift(entry);
+    const trimmed = list.slice(0, 30);
+    try {
+      localStorage.setItem(FEEDBACK_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch {
+      // Ignore storage quota errors
+    }
+    return trimmed;
+  }
+
+  function renderLocalFeedbackSummary() {
+    const list = loadLocalFeedbacks();
+    const badge = $("feedback-count-badge");
+    if (badge) {
+      badge.textContent = `本机已记录 ${list.length} 条`;
+    }
+    const container = $("feedback-recent-list");
+    if (!container) return;
+    if (list.length === 0) {
+      container.classList.add("hidden");
+      container.innerHTML = "";
+      return;
+    }
+    container.classList.remove("hidden");
+    container.innerHTML = list
+      .slice(0, 4)
+      .map(
+        (fb) => `
+        <div class="feedback-recent-item">
+          <span><strong>${escapeHtml(fb.category)} · ${escapeHtml(fb.item_name)}</strong>（${escapeHtml(fb.city)}）</span>
+          <span class="num">${formatMoney(fb.actual_amount)} · ${fb.synced ? "已同步" : "本地暂存"}</span>
+        </div>`
+      )
+      .join("");
+  }
+
+  async function handleFeedbackSubmit(e) {
+    e.preventDefault();
+    const itemName = String($("fb-item-name").value || "").trim();
+    const city = String($("fb-city").value || "").trim();
+    const actualAmount = parseFloat($("fb-amount").value);
+    const statusEl = $("feedback-status");
+
+    if (!itemName || !city || !Number.isFinite(actualAmount) || actualAmount <= 0) {
+      statusEl.textContent = "请完整填写维修项目、所在城市和大于 0 的实际成交金额。";
+      statusEl.classList.remove("hidden");
+      return;
+    }
+
+    const payload = {
+      category: state.item.category,
+      item_name: itemName,
+      city,
+      actual_amount: actualAmount,
+    };
+
+    try {
+      const resp = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (resp.ok) {
+        const res = await resp.json();
+        saveLocalFeedback({ ...payload, synced: true, created_at: new Date().toLocaleDateString("zh-CN") });
+        renderLocalFeedbackSummary();
+        const countPart = res && res.feedback_count ? `（该项目累计 ${res.feedback_count} 条实测反馈）` : "";
+        statusEl.textContent = `感谢反馈！实际成交价已提交并用于后续行情校准${countPart}。`;
+        statusEl.classList.remove("hidden");
+        $("fb-amount").value = "";
+        showToast("实测价格已提交");
+        return;
+      }
+      throw new Error(`HTTP ${resp.status}`);
+    } catch {
+      const list = saveLocalFeedback({ ...payload, synced: false, created_at: new Date().toLocaleDateString("zh-CN") });
+      renderLocalFeedbackSummary();
+      statusEl.textContent = `已本地记录，待后端接口上线后同步（本机已暂存 ${list.length} 条实测反馈）。`;
+      statusEl.classList.remove("hidden");
+      $("fb-amount").value = "";
+      showToast("已本地记录，待后端同步");
+    }
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const lines = [];
+    const closingPunct = new Set("，。、！？：；））」』》】%");
+    const paragraphs = String(text || "").split("\n");
+
+    for (const para of paragraphs) {
+      // Keep currency/number/word runs atomic so ¥400 or ¥1200 never splits mid-number
+      const tokens = para.match(/[¥￥]?[0-9A-Za-z]+(?:[.,–—-][¥￥]?[0-9A-Za-z]+)*%?|./g) || [];
+      let current = "";
+      for (const tok of tokens) {
+        const test = current + tok;
+        if (ctx.measureText(test).width > maxWidth && current.length > 0) {
+          if (closingPunct.has(tok)) {
+            lines.push(current + tok);
+            current = "";
+          } else {
+            lines.push(current);
+            current = tok.trimStart();
+          }
+        } else {
+          current = test;
+        }
+      }
+      if (current) lines.push(current);
+    }
+    return lines;
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function renderFamilyPoster(data) {
+    const W = 750;
+    const PAD = 36;
+    const INNER = W - PAD * 2;
+    const SCALE = 2;
+    const fontSans = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+    const fontMono = 'ui-monospace, "SF Mono", Menlo, monospace';
+
+    const { decision, depreciation, quote_items, negotiate_questions, item } = data;
+    const suspicious = (quote_items || []).filter((qi) => qi.verdict === "suspicious" && qi.ref_range);
+    const questions = (negotiate_questions || []).slice(0, 3);
+
+    const toneColors = {
+      replace: { fg: "#c82829", bg: "#fdf2f2", border: "#f3c4c4" },
+      negotiate: { fg: "#b45309", bg: "#fef9eb", border: "#f3d796" },
+      repair: { fg: "#0d7a56", bg: "#eefbf5", border: "#b4e4cf" },
+    };
+    const tone = toneColors[decision.suggestion] || toneColors.replace;
+
+    // Pre-measure wrapped lines using a scratch canvas
+    const scratch = document.createElement("canvas");
+    const mctx = scratch.getContext("2d");
+
+    mctx.font = `500 22px ${fontSans}`;
+    const reasonLines = wrapCanvasText(mctx, decision.reason, INNER - 48);
+
+    mctx.font = `500 22px ${fontSans}`;
+    const questionBlocks = questions.map((q, idx) =>
+      wrapCanvasText(mctx, `${idx + 1}. ${q}`, INNER - 48)
+    );
+
+    // Calculate dynamic total height
+    let totalH = 128; // header
+    totalH += 24;
+    const verdictCardH = 126 + reasonLines.length * 32 + 128;
+    totalH += verdictCardH + 22;
+
+    const overpayCardH = suspicious.length > 0 ? 78 + suspicious.length * 64 + 16 : 86;
+    totalH += overpayCardH + 22;
+
+    const qTextH = questionBlocks.reduce((acc, lines) => acc + lines.length * 32 + 18, 0);
+    const qCardH = 74 + Math.max(40, qTextH) + 16;
+    totalH += qCardH + 92; // footer
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W * SCALE;
+    canvas.height = totalH * SCALE;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(SCALE, SCALE);
+
+    // Background
+    ctx.fillStyle = "#f7f7f5";
+    ctx.fillRect(0, 0, W, totalH);
+
+    // Top Header Banner
+    ctx.fillStyle = "#0f514e";
+    ctx.fillRect(0, 0, W, 128);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `700 32px ${fontSans}`;
+    ctx.fillText("明价单 · 家电维修核价单", PAD, 58);
+    ctx.fillStyle = "#cce6e4";
+    ctx.font = `500 20px ${fontSans}`;
+    const todayStr = new Date().toLocaleDateString("zh-CN");
+    ctx.fillText(`${item.name}（${item.category} · 约用 ${depreciation.age_years} 年） · ${todayStr}`, PAD, 96);
+
+    let y = 152;
+
+    // 1. Verdict Card
+    drawRoundedRect(ctx, PAD, y, INNER, verdictCardH, 16);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = tone.border;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Left accent strip
+    drawRoundedRect(ctx, PAD, y, 8, verdictCardH, 4);
+    ctx.fillStyle = tone.fg;
+    ctx.fill();
+
+    ctx.fillStyle = "#71767f";
+    ctx.font = `600 18px ${fontSans}`;
+    ctx.fillText("综合核价结论", PAD + 28, y + 40);
+
+    ctx.fillStyle = tone.fg;
+    ctx.font = `700 44px ${fontSans}`;
+    ctx.fillText(decision.suggestion_label, PAD + 28, y + 96);
+
+    // Ratio pill on top right
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#71767f";
+    ctx.font = `600 18px ${fontSans}`;
+    ctx.fillText("维修报价占残值", W - PAD - 24, y + 40);
+    ctx.fillStyle = tone.fg;
+    ctx.font = `700 44px ${fontMono}`;
+    ctx.fillText(`${decision.repair_to_residual_percent}%`, W - PAD - 24, y + 96);
+    ctx.textAlign = "left";
+
+    // Reason lines
+    ctx.fillStyle = "#111315";
+    ctx.font = `500 22px ${fontSans}`;
+    let ry = y + 136;
+    reasonLines.forEach((line) => {
+      ctx.fillText(line, PAD + 28, ry);
+      ry += 32;
+    });
+
+    // 4 KPI tiles inside verdict card
+    const kpiY = ry + 14;
+    const kpiGap = 12;
+    const kpiW = (INNER - 56 - kpiGap * 3) / 4;
+    const kpis = [
+      { label: "维修报价", val: formatMoney(decision.total_quote_amount), danger: false },
+      { label: "估算残值", val: formatMoney(depreciation.residual_value), danger: false },
+      { label: "占残值比", val: `${decision.repair_to_residual_percent}%`, danger: false },
+      { label: "预估多花", val: formatMoney(decision.estimated_overpay), danger: decision.estimated_overpay > 0 },
+    ];
+    kpis.forEach((k, i) => {
+      const kx = PAD + 28 + i * (kpiW + kpiGap);
+      drawRoundedRect(ctx, kx, kpiY, kpiW, 84, 10);
+      ctx.fillStyle = k.danger ? "#fdf2f2" : "#f7f7f5";
+      ctx.fill();
+      ctx.strokeStyle = k.danger ? "#f3c4c4" : "#e5e5df";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = k.danger ? "#c82829" : "#71767f";
+      ctx.font = `600 17px ${fontSans}`;
+      ctx.fillText(k.label, kx + 14, kpiY + 30);
+
+      ctx.fillStyle = k.danger ? "#c82829" : "#111315";
+      ctx.font = `700 26px ${fontMono}`;
+      ctx.fillText(k.val, kx + 14, kpiY + 66);
+    });
+
+    y += verdictCardH + 22;
+
+    // 2. Overpriced Items Card
+    drawRoundedRect(ctx, PAD, y, INNER, overpayCardH, 16);
+    ctx.fillStyle = suspicious.length > 0 ? "#fdf2f2" : "#eefbf5";
+    ctx.fill();
+    ctx.strokeStyle = suspicious.length > 0 ? "#f3c4c4" : "#b4e4cf";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = suspicious.length > 0 ? "#c82829" : "#0d7a56";
+    ctx.font = `700 24px ${fontSans}`;
+    ctx.fillText(
+      suspicious.length > 0
+        ? `偏高收费明细（按高值计多报约 ${formatMoney(decision.estimated_overpay)}）`
+        : "各项报价未发现明显高于常见参考区间",
+      PAD + 24,
+      y + 46
+    );
+
+    if (suspicious.length > 0) {
+      let iy = y + 78;
+      suspicious.forEach((qi) => {
+        drawRoundedRect(ctx, PAD + 24, iy, INNER - 48, 52, 8);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.fillStyle = "#111315";
+        ctx.font = `700 22px ${fontSans}`;
+        ctx.fillText(qi.name, PAD + 40, iy + 34);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#c82829";
+        ctx.font = `700 21px ${fontMono}`;
+        ctx.fillText(
+          `报 ${formatMoney(qi.amount)}（常见 ${formatMoney(qi.ref_range.low)}–${formatMoney(
+            qi.ref_range.high
+          )} · 高出 ${formatMoney(qi.overpay)}）`,
+          W - PAD - 40,
+          iy + 34
+        );
+        ctx.textAlign = "left";
+        iy += 64;
+      });
+    }
+
+    y += overpayCardH + 22;
+
+    // 3. Spoken Questions Card
+    drawRoundedRect(ctx, PAD, y, INNER, qCardH, 16);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = "#e5e5df";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#0f514e";
+    ctx.font = `700 24px ${fontSans}`;
+    ctx.fillText("可以直接照着这么问师傅", PAD + 24, y + 44);
+
+    let qy = y + 84;
+    ctx.fillStyle = "#111315";
+    ctx.font = `500 22px ${fontSans}`;
+    questionBlocks.forEach((lines) => {
+      lines.forEach((line) => {
+        ctx.fillText(line, PAD + 24, qy);
+        qy += 32;
+      });
+      qy += 18;
+    });
+
+    // Footer
+    ctx.fillStyle = "#71767f";
+    ctx.font = `500 17px ${fontSans}`;
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "依据《家用电器安全使用年限》标准与公开维修平台参考价估算 · 仅供参考",
+      W / 2,
+      totalH - 36
+    );
+    ctx.textAlign = "left";
+
+    return canvas.toDataURL("image/png");
+  }
+
+  function setFamilyModalTab(mode) {
+    const isPoster = mode === "poster";
+    $("tab-family-text").classList.toggle("active", !isPoster);
+    $("tab-family-text").setAttribute("aria-selected", String(!isPoster));
+    $("tab-family-poster").classList.toggle("active", isPoster);
+    $("tab-family-poster").setAttribute("aria-selected", String(isPoster));
+
+    $("family-text-pane").classList.toggle("hidden", isPoster);
+    $("family-poster-pane").classList.toggle("hidden", !isPoster);
+
+    $("btn-generate-poster").classList.toggle("hidden", isPoster);
+    $("btn-download-poster").classList.toggle("hidden", !isPoster);
+    $("btn-copy-family-summary").classList.toggle("hidden", isPoster);
+
+    if (isPoster && state.assessment) {
+      state.lastPosterDataUrl = renderFamilyPoster(state.assessment);
+      $("family-poster-img").src = state.lastPosterDataUrl;
+    }
+  }
+
+  function downloadFamilyPoster() {
+    if (!state.lastPosterDataUrl && state.assessment) {
+      state.lastPosterDataUrl = renderFamilyPoster(state.assessment);
+    }
+    if (!state.lastPosterDataUrl) return;
+    const link = document.createElement("a");
+    const cat = state.assessment ? state.assessment.item.category : "家电";
+    const verdict = state.assessment ? state.assessment.decision.suggestion_label : "核价";
+    link.download = `明价单_${cat}_${verdict}.png`;
+    link.href = state.lastPosterDataUrl;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast("核价长图已开始保存");
   }
 
   function createDialogueCard(text, isAbnormal) {
@@ -886,6 +1457,7 @@
       speakBtn.classList.toggle("hidden", !("speechSynthesis" in window));
     }
     stopSpeaking();
+    setFamilyModalTab("text");
     $("family-modal").classList.remove("hidden");
     $("btn-copy-family-summary").focus();
   }
@@ -948,7 +1520,14 @@
               <strong>${escapeHtml(r.item_alias.split(",")[0])}</strong>
               <div class="alias-sub">匹配别名：${escapeHtml(r.item_alias)}</div>
             </td>
-            <td class="col-num num"><strong>${formatMoney(r.low)}–${formatMoney(r.high)}</strong></td>
+            <td class="col-num num">
+              <strong>${formatMoney(r.low)}–${formatMoney(r.high)}</strong>
+              ${
+                Number(r.feedback_count || 0) > 0
+                  ? `<div class="alias-sub">含 ${Number(r.feedback_count)} 条实测反馈</div>`
+                  : ""
+              }
+            </td>
             <td>${escapeHtml(r.basis)}</td>
             <td class="num">${escapeHtml(r.updated_at)}</td>
           </tr>`
@@ -1071,11 +1650,24 @@
         unit_price: "",
         amount: "",
         confidence: 1.0,
+        lastEdited: "unit_price",
       });
       renderQuoteTable();
       const inputs = document.querySelectorAll('#quote-items-tbody input[data-field="name"]');
       if (inputs.length) inputs[inputs.length - 1].focus();
     });
+
+    document.querySelectorAll("[data-city-tier]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.cityTier = btn.dataset.cityTier;
+        document.querySelectorAll("[data-city-tier]").forEach((b) => {
+          b.classList.toggle("active", b.dataset.cityTier === state.cityTier);
+        });
+        scheduleRecalculation();
+      });
+    });
+
+    $("feedback-form").addEventListener("submit", handleFeedbackSubmit);
 
     $("item-category").addEventListener("change", (e) => {
       const cat = e.target.value;
@@ -1139,9 +1731,20 @@
 
     $("btn-open-family-modal").addEventListener("click", openFamilyModal);
     $("msb-share-btn").addEventListener("click", openFamilyModal);
-    $("msb-jump-decision").addEventListener("click", () => {
+    const jumpDecision = () => {
       $("decision-section").scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    $("msb-jump-decision").addEventListener("click", jumpDecision);
+    $("msb-jump-decision").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        jumpDecision();
+      }
     });
+    $("tab-family-text").addEventListener("click", () => setFamilyModalTab("text"));
+    $("tab-family-poster").addEventListener("click", () => setFamilyModalTab("poster"));
+    $("btn-generate-poster").addEventListener("click", () => setFamilyModalTab("poster"));
+    $("btn-download-poster").addEventListener("click", downloadFamilyPoster);
     $("btn-close-family-modal").addEventListener("click", closeFamilyModal);
     $("family-modal-backdrop").addEventListener("click", closeFamilyModal);
     $("btn-speak-summary").addEventListener("click", toggleSpeakSummary);
@@ -1162,6 +1765,7 @@
 
   async function init() {
     bindEvents();
+    renderLocalFeedbackSummary();
     await loadPresets();
     await restoreFromHash();
   }

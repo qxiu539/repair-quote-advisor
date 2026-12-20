@@ -197,13 +197,23 @@
             <h2 id="heading-quote">报价项明细与参考区间</h2>
             <p class="sheet-sub">表格内所有字段都可以直接点选修改，改完自动重算下方残值与结论</p>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-add-line-item">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19"/>
-              <line x1="5" y1="12" x2="19" y2="12"/>
-            </svg>
-            <span>添加项目</span>
-          </button>
+          <div class="quote-head-actions">
+            <div class="city-tier-wrap" role="group" aria-label="城市档位参考">
+              <span class="city-tier-label">城市档位</span>
+              <div class="segmented segmented-sm">
+                <button type="button" class="seg-btn" data-city-tier="tier1">一线</button>
+                <button type="button" class="seg-btn active" data-city-tier="tier2">新一线/二线</button>
+                <button type="button" class="seg-btn" data-city-tier="tier3">其他</button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-add-line-item">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              <span>添加项目</span>
+            </button>
+          </div>
         </div>
 
         <div class="table-wrap">
@@ -350,15 +360,35 @@
             <p class="dep-footnote" id="dep-formula-note">
               按直线折旧估算：购买价 × max(0.1, 1 − 使用年数 ÷ 预期寿命)，仅供参考。
             </p>
+            <p class="dep-standard-badge">
+              寿命基准：参考中国家用电器协会《家用电器安全使用年限》团体标准（空调 10 年 / 洗衣机 8–10 年 / 热水器 8 年 / 冰箱 10–12 年 / 油烟机 7–8 年）。
+            </p>
           </div>
         </div>
       </section>
+
+      <div id="input-validation-banner" class="alert-strip validation-strip hidden" role="alert" aria-live="polite">
+        <div class="alert-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+        </div>
+        <div class="alert-body">
+          <strong>请先补全关键信息后再重算结论</strong>
+          <p id="input-validation-text"></p>
+        </div>
+      </div>
 
       <!-- 3. 结论卡 -->
       <section class="sheet verdict-sheet" id="decision-section" aria-labelledby="decision-label">
         <div class="verdict-top">
           <div class="verdict-main">
-            <div class="step-tag">第三步 · 决策结论</div>
+            <div class="step-tag">
+              <span>第三步 · 决策结论</span>
+              <span id="verdict-stale-pill" class="tag tag-warning hidden">待补全信息后刷新</span>
+            </div>
             <div class="verdict-heading-row">
               <h2 class="verdict-word" id="decision-label">--</h2>
               <span class="rule-chip num" id="decision-rule-id">规则 --</span>
@@ -370,6 +400,11 @@
             <span class="callout-label">维修报价占残值</span>
             <strong class="callout-num num" id="decision-percent">--%</strong>
           </div>
+        </div>
+
+        <div id="repair-history-warning" class="history-warning-box hidden" role="status">
+          <strong>高频返修风险提醒：</strong>
+          <span id="repair-history-warning-text"></span>
         </div>
 
         <div class="verdict-metrics">
@@ -416,16 +451,21 @@
 
         <div class="replace-benchmark" id="replace-ref-bar"></div>
 
+        <details class="verdict-basis-details" id="verdict-basis-details">
+          <summary>查看计算公式、规则边界与参考价依据（点击展开）</summary>
+          <div class="basis-panel" id="verdict-basis-body"></div>
+        </details>
+
         <div class="family-share-bar">
           <div class="family-share-copy">
             <strong>帮家里老人或家人把关？</strong>
-            <span>一键生成大字版核价摘要和口语问法，直接发微信照着问师傅</span>
+            <span>一键生成大字版微信摘要或核价长图（PNG），直接发微信照着问师傅</span>
           </div>
           <button type="button" class="btn btn-primary btn-sm" id="btn-open-family-modal">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
             </svg>
-            <span>生成发给家人的微信摘要</span>
+            <span>生成微信摘要 / 长图</span>
           </button>
         </div>
       </section>
@@ -472,6 +512,40 @@
           </div>
         </div>
       </section>
+
+      <!-- 5. 行情反馈闭环（折叠） -->
+      <details class="sheet feedback-sheet" id="feedback-section">
+        <summary class="feedback-summary">
+          <div class="feedback-summary-left">
+            <span class="step-tag">行情共建 · 越用越准</span>
+            <span class="feedback-title">修完后反馈实际花费，帮大家校准行情</span>
+          </div>
+          <span class="tag tag-neutral" id="feedback-count-badge">本地暂存 0 条</span>
+        </summary>
+        <div class="feedback-body">
+          <p class="sheet-sub">您修完后的真实成交价（脱敏仅留品类、项目、城市与金额）将用于持续校准本地参考价目表。</p>
+          <form id="feedback-form" class="feedback-form" novalidate>
+            <div class="field">
+              <label for="fb-item-name">维修项目</label>
+              <input type="text" id="fb-item-name" name="fb_item_name" list="fb-item-suggestions" placeholder="如：加氟 / 更换排水阀…" autocomplete="off" required />
+              <datalist id="fb-item-suggestions"></datalist>
+            </div>
+            <div class="field">
+              <label for="fb-city">所在城市</label>
+              <input type="text" id="fb-city" name="fb_city" placeholder="如：南京 / 上海…" autocomplete="off" required />
+            </div>
+            <div class="field">
+              <label for="fb-amount">实际成交金额 (¥)</label>
+              <input type="number" id="fb-amount" name="fb_amount" inputmode="decimal" min="1" step="1" placeholder="如：280" autocomplete="off" required />
+            </div>
+            <div class="field feedback-submit-wrap">
+              <button type="submit" class="btn btn-primary btn-block" id="btn-submit-feedback">提交实测价格</button>
+            </div>
+          </form>
+          <div id="feedback-status" class="inline-status hidden" role="status" aria-live="polite"></div>
+          <div id="feedback-recent-list" class="feedback-recent hidden"></div>
+        </div>
+      </details>
     </section>
   </main>
 
@@ -481,10 +555,14 @@
     <div class="modal-panel">
       <div class="modal-head">
         <div>
-          <h2 id="ref-modal-title">本地参考价格表</h2>
-          <p class="sheet-sub">整理自公开维修平台常见收费区间，每条均标注来源说明与更新日期</p>
+          <h2 id="ref-modal-title">本地参考价格表与标准依据</h2>
+          <p class="sheet-sub">逐条标注公开维修平台比价来源、适用前提与更新日期，仅作透明核价参考</p>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-close-references" aria-label="关闭参考价目表">关闭</button>
+      </div>
+      <div class="ref-authority-strip">
+        <strong>标准背书：</strong>
+        家电默认预期寿命依据 <strong>中国家用电器协会《家用电器安全使用年限》团体标准</strong>（空调 10 年、冰箱 10–12 年、洗衣机 8–10 年、热水器 8 年、油烟机 7–8 年）；维修参考区间整理自京东服务+、苏宁帮客、啄木鸟等公开服务标价，按实际品类与适用条件核对。
       </div>
       <div class="filter-tabs" id="ref-filter-bar" role="tablist" aria-label="按品类筛选"></div>
       <div class="modal-scroll">
@@ -494,7 +572,7 @@
               <th>品类</th>
               <th>项目与匹配别名</th>
               <th class="col-num">参考区间 (¥)</th>
-              <th>来源备注</th>
+              <th>来源备注与适用前提</th>
               <th>更新日期</th>
             </tr>
           </thead>
@@ -504,20 +582,32 @@
     </div>
   </div>
 
-  <!-- 发给家人的微信大字摘要弹窗 -->
+  <!-- 发给家人的微信大字摘要与长图弹窗 -->
   <div id="family-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="family-modal-title">
     <div class="modal-backdrop" id="family-modal-backdrop"></div>
     <div class="modal-panel modal-panel-sm">
       <div class="modal-head">
         <div>
-          <h2 id="family-modal-title">发给家人的微信大字摘要</h2>
-          <p class="sheet-sub">不含复杂公式与术语，复制后直接粘贴到微信群或发给爸妈，照着问师傅就行</p>
+          <h2 id="family-modal-title">发给家人的微信摘要与核价长图</h2>
+          <p class="sheet-sub">不含复杂公式，可复制纯文字或一键保存大字核价长图（PNG）发到微信群</p>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" id="btn-close-family-modal" aria-label="关闭家人摘要弹窗">关闭</button>
       </div>
-      <div class="family-preview-box">
+
+      <div class="family-mode-tabs" role="tablist" aria-label="摘要展示形式">
+        <button type="button" class="entry-tab active" id="tab-family-text" role="tab" aria-selected="true">文字摘要</button>
+        <button type="button" class="entry-tab" id="tab-family-poster" role="tab" aria-selected="false">核价长图 (PNG)</button>
+      </div>
+
+      <div id="family-text-pane" class="family-preview-box">
         <pre id="family-summary-text" class="family-summary-pre"></pre>
       </div>
+
+      <div id="family-poster-pane" class="family-poster-box hidden">
+        <img id="family-poster-img" class="family-poster-img" src="" alt="家电维修核价长图预览" />
+        <p class="poster-tip">手机端可长按图片保存，或点下方按钮直接下载 PNG 发微信。</p>
+      </div>
+
       <div class="family-modal-actions">
         <button type="button" class="btn btn-outline" id="btn-speak-summary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -526,6 +616,12 @@
             <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
           </svg>
           <span id="btn-speak-label">语音朗读一遍</span>
+        </button>
+        <button type="button" class="btn btn-outline" id="btn-generate-poster">
+          生成核价长图
+        </button>
+        <button type="button" class="btn btn-primary hidden" id="btn-download-poster">
+          保存核价长图 PNG
         </button>
         <button type="button" class="btn btn-primary" id="btn-copy-family-summary">
           一键复制，去微信粘贴

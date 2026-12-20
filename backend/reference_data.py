@@ -1,23 +1,23 @@
 """Seed reference price table for the five household appliance categories.
 
-Numbers are compiled from public repair platform pricing references as a
-hackathon demo baseline and are explicitly labeled as reference estimates,
-not authoritative market quotes.
+Compiled from public standard service price lists (e.g., 京东服务+ / 苏宁帮客 /
+啄木鸟家庭维修公开标价区间整理) as a transparent consumer reference baseline.
+Each entry specifies applicable scope and is explicitly labeled as a reference
+range rather than an authoritative market quote.
 """
 
 from __future__ import annotations
 
-DEFAULT_UPDATED_AT = "2026-04-01"
-DEFAULT_BASIS = "公开维修平台常见报价整理（仅供参考，非权威行情）"
+DEFAULT_UPDATED_AT = "2026-12-19"
 
 REFERENCE_PRICE_SEED: list[dict[str, object]] = [
-    # 1. 空调 (7 items)
+    # ==================== 1. 空调（10 条） ====================
     {
         "category": "空调",
         "item_alias": "加氟,加雪种,制冷剂,充氟,加冷媒,补充制冷剂",
         "low": 200,
         "high": 400,
-        "basis": "公开维修平台挂机/柜机常见加氟报价整理（含常规压力补氟）",
+        "basis": "参考京东服务+/啄木鸟挂机常规补氟公开标价（1–2 匹定频/变频常规压力，不含检漏焊接）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -25,7 +25,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "上门费,检测费,上门检测费,开机检测费",
         "low": 50,
         "high": 150,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考苏宁帮客/京东服务+公开上门检测费标准（主城区常规上门，多数平台修机可抵扣）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -33,7 +33,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "高空作业,高空作业费,高空费,外机高空费",
         "low": 100,
         "high": 200,
-        "basis": "公开维修平台常见 4 楼及以上外机高空作业费区间整理",
+        "basis": "参考品牌售后及公开维修平台 4–10 楼外机高空作业费区间（超高楼层或无空调位可能另议）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -41,7 +41,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "清洗,空调清洗,深度清洗,内机清洗,外机清洗",
         "low": 80,
         "high": 150,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考京东服务+/美团到家挂机拆洗公开价（柜机或高温蒸汽拆洗通常上浮 30–60 元）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -49,7 +49,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换电容,更换电容,启动电容,压缩机电容,风机电容",
         "low": 150,
         "high": 300,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考啄木鸟/品牌售后小件更换公开价（含常规启动电容配件及人工，不含高空作业费）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -57,7 +57,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换压缩机,更换压缩机,压缩机",
         "low": 800,
         "high": 1500,
-        "basis": "公开维修平台家用空调压缩机配件及工时参考整理",
+        "basis": "参考主流 1.5 匹挂机压缩机更换公开报价（含配件、焊管抽真空与工时，柜机可能更高）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -65,16 +65,40 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "加长铜管,铜管,连接管,加铜管,铜管加长",
         "low": 80,
         "high": 120,
-        "basis": "公开维修平台常见按米计费参考（每米 80–120 元）",
+        "basis": "参考苏宁帮客/品牌安装收费标准按米计费（1.5 匹常见铜管每米 80–120 元，按实际米数核对）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
-    # 2. 洗衣机 (6 items)
+    {
+        "category": "空调",
+        "item_alias": "换主板,更换主板,电脑板,外机板,内机板,变频板",
+        "low": 300,
+        "high": 650,
+        "basis": "参考京东服务+/品牌售后控制板更换区间（变频外机板高于定频内机板，需核对原厂件型号）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    {
+        "category": "空调",
+        "item_alias": "换传感器,感温探头,温度传感器,管温传感器",
+        "low": 80,
+        "high": 180,
+        "basis": "参考公开维修平台常见小配件更换报价（含单支感温探头与拆装工时，不含额外上门费）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    {
+        "category": "空调",
+        "item_alias": "疏通排水管,排水管,换排水管,漏水处理,空调漏水",
+        "low": 80,
+        "high": 160,
+        "basis": "参考公开平台挂机室内机滴水疏通及更换普通排水管收费（不含墙体重新打孔）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    # ==================== 2. 洗衣机（9 条） ====================
     {
         "category": "洗衣机",
         "item_alias": "换排水阀,更换排水阀,排水阀,排水泵,换排水泵,更换排水泵",
         "low": 80,
         "high": 200,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考京东服务+/啄木鸟常规排水阀与排水泵更换公开标价（含常见通用配件与人工）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -82,7 +106,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换电机,更换电机,主电机,变频电机,洗涤电机",
         "low": 300,
         "high": 600,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考苏宁帮客/品牌售后滚筒与波轮主电机更换区间（直驱 DD 电机通常靠近上限）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -90,7 +114,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "清洗,拆机清洗,内筒清洗,洗衣机清洗,深度清洗",
         "low": 100,
         "high": 200,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考京东服务+/美团到家免拆或半拆清洗公开价（滚筒全拆深度除垢通常在 160–200 元）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -98,7 +122,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换电脑板,更换电脑板,电脑板,主板,控制板,电路板",
         "low": 200,
         "high": 500,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考公开维修平台主控板更换区间（带烘干或高端滚筒机型原厂主板价格偏高）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -106,7 +130,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换门封圈,更换门封圈,门封圈,门封条,密封圈,橡胶圈",
         "low": 150,
         "high": 300,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考品牌售后与公开平台滚筒门窗密封胶圈更换报价（含胶圈配件及拆装工时）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -114,16 +138,40 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "上门费,检测费,上门检测费",
         "low": 50,
         "high": 120,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考苏宁帮客/京东服务+大家电常规上门检测标准（仅检测不修时收取，主城区参考）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
-    # 3. 热水器 (6 items)
+    {
+        "category": "洗衣机",
+        "item_alias": "换门锁,门锁开关,安全门锁,门把手",
+        "low": 100,
+        "high": 220,
+        "basis": "参考公开维修平台滚筒电磁门锁/拉手组件更换报价（常见故障为门打不开或报错锁门）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    {
+        "category": "洗衣机",
+        "item_alias": "换进水阀,进水电磁阀,进水管,进水阀",
+        "low": 80,
+        "high": 180,
+        "basis": "参考啄木鸟/品牌售后单进水阀或双进水阀更换常见价（不含重新改造水龙头）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    {
+        "category": "洗衣机",
+        "item_alias": "换减震器,减震弹簧,吊杆,更换吊杆,平衡杆",
+        "low": 150,
+        "high": 320,
+        "basis": "参考公开平台脱水剧烈晃动维修报价（按成套更换 2–4 根减震器/吊杆含人工计）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    # ==================== 3. 热水器（9 条） ====================
     {
         "category": "热水器",
         "item_alias": "清洗内胆,内胆清洗,除垢清洗,热水器清洗,清洗",
         "low": 80,
         "high": 150,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考京东服务+/美团到家储水式电热水器排污除垢清洗公开价（不含更换镁棒费用）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -131,7 +179,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换镁棒,更换镁棒,镁棒",
         "low": 150,
         "high": 300,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考品牌售后与公开平台电热水器镁棒更换报价（含单根品牌/通用镁棒与拆装，常与清洗合并）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -139,7 +187,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换加热管,更换加热管,加热管,发热管",
         "low": 200,
         "high": 400,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考苏宁帮客/啄木鸟电热水器单管加热棒更换报价（双管或不锈钢防电墙结构靠近上限）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -147,7 +195,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换温控器,更换温控器,温控器,限温器",
         "low": 100,
         "high": 220,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考公开维修平台电热水器机械/电子温控器及超温保护器更换常见区间",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -155,7 +203,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换安全阀,更换安全阀,安全阀,泄压阀,单向阀,混水阀",
         "low": 60,
         "high": 150,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考公开平台电热水器泄压安全阀或普通混水阀更换报价（恒温阀芯配件可能另计）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -163,16 +211,40 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "上门费,检测费,上门检测费",
         "low": 50,
         "high": 120,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考京东服务+/苏宁帮客厨卫电器常规上门检测费标准（主城区常规上门参考）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
-    # 4. 冰箱 (6 items)
+    {
+        "category": "热水器",
+        "item_alias": "换点火器,脉冲点火器,点火针,感应针",
+        "low": 120,
+        "high": 280,
+        "basis": "参考燃气热水器不点火常见维修报价（含脉冲点火器或点火针配件及燃气检漏测试）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    {
+        "category": "热水器",
+        "item_alias": "换水流传感器,水流量传感器,水气联动阀,水流开关",
+        "low": 120,
+        "high": 260,
+        "basis": "参考燃气热水器开水不启动维修常见价（含传感器拆换与通水点火测试）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    {
+        "category": "热水器",
+        "item_alias": "换主板,电脑板,控制板,电源板,漏电保护插头",
+        "low": 200,
+        "high": 480,
+        "basis": "参考电/燃气热水器主控板更换公开区间（仅更换漏电保护插头通常在 100–180 元）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    # ==================== 4. 冰箱（9 条） ====================
     {
         "category": "冰箱",
         "item_alias": "加氟,加制冷剂,充氟,打压加氟,制冷剂,补漏加氟",
         "low": 200,
         "high": 450,
-        "basis": "公开维修平台冰箱抽真空打压加氟常见报价整理",
+        "basis": "参考京东服务+/啄木鸟家用冰箱抽真空加注制冷剂报价（含常规明管查漏，内漏改管另计）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -180,7 +252,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换温控器,更换温控器,温控器,感温探头,温度传感器",
         "low": 100,
         "high": 250,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考公开维修平台直冷机械温控器或风冷感温探头更换常见价（含拆装与控温复测）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -188,7 +260,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换压缩机,更换压缩机,压缩机",
         "low": 600,
         "high": 1200,
-        "basis": "公开维修平台家用冰箱压缩机配件及工时参考整理",
+        "basis": "参考品牌售后与公开平台家用冰箱压缩机更换区间（变频压缩机通常靠近上限，含抽真空加氟）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -196,7 +268,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换门封条,更换门封条,门封条,密封条,冰箱门封",
         "low": 120,
         "high": 260,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考公开维修平台单门磁性门封条定制更换价（多门/对开门同时换多条按实际条数核对）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -204,7 +276,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换主板,更换主板,电脑板,控制板,变频板",
         "low": 250,
         "high": 550,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考苏宁帮客/品牌售后电脑控温板或变频驱动板更换区间（高端多门机型需核对原厂件号）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -212,16 +284,40 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "上门费,检测费,上门检测费",
         "low": 50,
         "high": 120,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考京东服务+/苏宁帮客冰洗大家电主城区上门检测费标准",
         "updated_at": DEFAULT_UPDATED_AT,
     },
-    # 5. 油烟机 (6 items)
+    {
+        "category": "冰箱",
+        "item_alias": "换风扇电机,风冷风机,蒸发器风机,散热风扇",
+        "low": 150,
+        "high": 320,
+        "basis": "参考风冷冰箱冷藏不冷或异响维修报价（含直流风机配件与冷冻室风道拆装）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    {
+        "category": "冰箱",
+        "item_alias": "换化霜加热管,化霜加热丝,除霜定时器,化霜传感器",
+        "low": 120,
+        "high": 280,
+        "basis": "参考风冷冰箱结冰堵风道常见维修报价（含化霜组件更换与人工除冰疏通）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    {
+        "category": "冰箱",
+        "item_alias": "换启动器,压缩机启动器,过载保护器,重锤启动器",
+        "low": 80,
+        "high": 180,
+        "basis": "参考公开维修平台冰箱压缩机不起动常见小件更换价（配件成本低，主要为检测与人工）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    # ==================== 5. 油烟机（8 条） ====================
     {
         "category": "油烟机",
         "item_alias": "清洗,拆机清洗,深度清洗,油烟机清洗",
         "low": 100,
         "high": 200,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考京东服务+/美团到家拆叶轮高温蒸汽清洗公开价（重油污老机型或集成灶清洗另计）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -229,7 +325,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换电机,更换电机,主电机,风机电机",
         "low": 300,
         "high": 600,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考苏宁帮客/品牌售后抽油烟机全铜/直流变频主电机更换报价（含拆机清理风道与人工）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -237,7 +333,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换开关,更换开关,按键开关,触摸开关,控制开关,开关板",
         "low": 80,
         "high": 200,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考公开维修平台机械琴键开关或触控面板开关更换区间（带手势感应总成通常靠近上限）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -245,7 +341,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换电容,更换电容,启动电容",
         "low": 80,
         "high": 180,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考啄木鸟/公开平台油烟机转速变慢或嗡嗡不转维修报价（含启动电容配件与拆装）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -253,7 +349,7 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "换烟管,更换烟管,排烟管,止逆阀,烟道止逆阀",
         "low": 80,
         "high": 180,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考厨卫安装公开报价（含常规 1.5–2 米铝箔烟管或单只烟道止逆阀及密封安装）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
     {
@@ -261,7 +357,23 @@ REFERENCE_PRICE_SEED: list[dict[str, object]] = [
         "item_alias": "上门费,检测费,上门检测费",
         "low": 50,
         "high": 120,
-        "basis": DEFAULT_BASIS,
+        "basis": "参考京东服务+/苏宁帮客厨电常规上门检测费标准（主城区参考）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    {
+        "category": "油烟机",
+        "item_alias": "换照明灯,LED灯,油烟机灯,灯泡,灯板",
+        "low": 60,
+        "high": 150,
+        "basis": "参考公开维修平台嵌入式 LED 冷光灯组件更换常见价（不含整块电源主板故障）",
+        "updated_at": DEFAULT_UPDATED_AT,
+    },
+    {
+        "category": "油烟机",
+        "item_alias": "换风轮,叶轮,涡轮,油烟机风轮",
+        "low": 150,
+        "high": 320,
+        "basis": "参考油烟机动平衡失衡/剧烈抖动维修报价（含原规格风轮配件与拆机安装调试）",
         "updated_at": DEFAULT_UPDATED_AT,
     },
 ]

@@ -945,11 +945,40 @@ input[type="number"] {
   flex-wrap: wrap;
 }
 
+.quote-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.city-tier-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.city-tier-label {
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.segmented-sm .seg-btn {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
 .step-tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
   font-weight: 600;
   color: var(--accent);
   margin-bottom: 4px;
+  flex-wrap: wrap;
 }
 
 .sheet-head h2 {
@@ -1058,6 +1087,44 @@ input[type="number"] {
   background: #fff;
 }
 
+.input-error,
+.audit-table input.cell-input.input-error {
+  border: 1.5px solid var(--replace) !important;
+  background: var(--replace-soft) !important;
+}
+
+/* Quantity stepper (desktop: plain input; mobile: +/- buttons) */
+.qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+}
+
+.qty-step-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.qty-step-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 /* Inline Range Position Bar (Signature Craft Detail) */
 .range-cell {
   display: flex;
@@ -1069,7 +1136,7 @@ input[type="number"] {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   font-size: 12px;
 }
 
@@ -1078,9 +1145,46 @@ input[type="number"] {
   color: var(--ink);
 }
 
+.range-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .range-alias {
   font-size: 11px;
   color: var(--ink-muted);
+}
+
+.basis-toggle-btn {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.basis-toggle-btn:hover,
+.basis-toggle-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.range-basis-detail {
+  margin-top: 3px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
 }
 
 .range-meter {
@@ -1404,6 +1508,44 @@ input[type="number"] {
   color: var(--ink-muted);
 }
 
+.dep-standard-badge {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+/* Validation & Stale state */
+.validation-strip {
+  background: var(--replace-soft);
+  border-color: var(--replace-border);
+  color: #7f1d1d;
+}
+
+.validation-strip .alert-icon {
+  color: var(--replace);
+}
+
+.verdict-sheet.is-stale {
+  opacity: 0.56;
+  transition: opacity 0.2s ease;
+}
+
+.history-warning-box {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--negotiate-soft);
+  border: 1px solid var(--negotiate-border);
+  color: #78350f;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
 /* ==================== 3. Verdict Sheet ==================== */
 .verdict-sheet {
   border-left-width: 4px;
@@ -1638,6 +1780,72 @@ input[type="number"] {
   color: var(--ink-secondary);
 }
 
+.verdict-basis-details {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.verdict-basis-details summary {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.verdict-basis-details summary:hover {
+  color: var(--accent);
+}
+
+.basis-panel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.basis-block-title {
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+
+.basis-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.basis-rule-pill {
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.basis-rule-pill.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.basis-sources-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
 .family-share-bar {
   margin-top: 16px;
   padding: 14px 16px;
@@ -1671,14 +1879,52 @@ input[type="number"] {
   width: min(620px, 100%);
 }
 
+.family-mode-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-tint);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin-bottom: 12px;
+  align-self: flex-start;
+}
+
 .family-preview-box {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 16px 18px;
-  max-height: 52vh;
+  max-height: 50vh;
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+.family-poster-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  max-height: 54vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  text-align: center;
+}
+
+.family-poster-img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(17, 19, 21, 0.08);
+}
+
+.poster-tip {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
 }
 
 .family-summary-pre {
@@ -1698,6 +1944,90 @@ input[type="number"] {
   gap: 10px;
   margin-top: 16px;
   flex-wrap: wrap;
+}
+
+/* ==================== 5. Feedback Loop ==================== */
+.feedback-sheet {
+  padding: 18px 24px;
+}
+
+.feedback-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.feedback-summary::-webkit-details-marker {
+  display: none;
+}
+
+.feedback-summary-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.feedback-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.feedback-body {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.feedback-form {
+  display: grid;
+  grid-template-columns: 1.2fr 0.9fr 0.9fr 0.9fr;
+  gap: 12px;
+  align-items: end;
+  margin-top: 12px;
+}
+
+.feedback-submit-wrap {
+  justify-content: flex-end;
+}
+
+.feedback-recent {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feedback-recent-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+/* Reference Modal Authority Strip */
+.ref-authority-strip {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.ref-authority-strip strong {
+  color: var(--accent);
 }
 
 /* ==================== 4. Scripts & Checklist ==================== */
@@ -1895,6 +2225,11 @@ input[type="number"] {
 .modal-head h2 {
   margin: 0;
   font-size: 18px;
+}
+
+.modal-head .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .filter-tabs {
@@ -2229,24 +2564,80 @@ input[type="number"] {
   /* Cell 6: Reference range & visual meter */
   .audit-table td[data-col="range"] {
     grid-column: 1 / -1;
-    grid-row: 3;
+    grid-row: 4;
     padding-top: 6px;
     border-top: 1px solid rgba(17, 19, 21, 0.06);
   }
 
-  /* Cell 2, 3, 4: compact secondary row */
+  /* Cell 3: Mobile Quantity Stepper (visible on Row 3!) */
+  .audit-table td[data-col="qty"] {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 4px;
+  }
+  .audit-table td[data-col="qty"]::before {
+    content: "数量（按米/按件可调）";
+    font-size: 12px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+  .audit-table td[data-col="qty"] .qty-stepper {
+    width: auto;
+    gap: 6px;
+  }
+  .audit-table td[data-col="qty"] .qty-step-btn {
+    display: inline-flex;
+  }
+  .audit-table td[data-col="qty"] input.cell-input {
+    width: 56px;
+    text-align: center;
+    padding: 3px 4px;
+  }
+
+  /* Cell 2: compact description row */
   .audit-table td[data-col="desc"] {
     grid-column: 1 / -1;
-    grid-row: 4;
+    grid-row: 5;
   }
   .audit-table td[data-col="desc"] input.cell-input {
     font-size: 13px;
     color: var(--ink-secondary);
     padding: 3px 6px;
   }
-  .audit-table td[data-col="qty"],
   .audit-table td[data-col="unit"] {
     display: none;
+  }
+
+  .quote-head-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .city-tier-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .basis-rules-grid,
+  .feedback-form {
+    grid-template-columns: 1fr;
+  }
+
+  .feedback-sheet {
+    padding: 16px 14px;
+  }
+
+  .family-modal-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .family-modal-actions .btn {
+    width: 100%;
   }
 
   .sheet-foot {
