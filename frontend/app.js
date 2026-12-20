@@ -726,7 +726,6 @@
     const lifePct = Math.min(100, Math.round((depreciation.age_years / depreciation.expected_life_years) * 100));
     $("dep-bar-fill").style.width = `${lifePct}%`;
     $("dep-bar-text").textContent = `${depreciation.age_years} / ${depreciation.expected_life_years} 年`;
-    $("dep-formula-note").textContent = depreciation.formula_note;
 
     // Verdict sheet
     const card = $("decision-section");
