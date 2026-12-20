@@ -199,7 +199,14 @@
 
     try {
       const resp = await fetch("/api/quote/parse", { method: "POST", body: formData });
-      const parsed = await resp.json();
+      const parsed = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const msg = parsed.detail || "图片格式或大小不符合要求，请更换清晰图片或改用手动录入";
+        status.textContent = msg;
+        status.classList.remove("hidden");
+        showToast(msg);
+        return;
+      }
       status.classList.add("hidden");
       state.activePresetId = parsed.suggested_preset_id || null;
       updateActivePresetButtons();
@@ -512,6 +519,7 @@
           return;
         }
         state.quoteItems.splice(idx, 1);
+        state.declaredTotalAmount = null;
         state.expandedBasisRows.clear();
         renderQuoteTable();
         scheduleRecalculation();
@@ -539,6 +547,7 @@
   function applyQuantityChange(idx, nextQty) {
     const row = state.quoteItems[idx];
     if (!row) return;
+    state.declaredTotalAmount = null;
     row.quantity = Number.isFinite(nextQty) && nextQty > 0 ? nextQty : 1;
     const qtyInput = document.querySelector(`input[data-field="quantity"][data-idx="${idx}"]`);
     if (qtyInput && Number(qtyInput.value) !== row.quantity) {
@@ -572,6 +581,7 @@
       applyQuantityChange(idx, Number.isFinite(q) && q > 0 ? q : 1);
       return;
     } else if (field === "unit_price") {
+      state.declaredTotalAmount = null;
       row.lastEdited = "unit_price";
       row.unit_price = val === "" ? "" : parseFloat(val);
       if (val !== "" && Number.isFinite(Number(val))) {
@@ -585,6 +595,7 @@
         e.target.classList.remove("is-missing");
       }
     } else if (field === "amount") {
+      state.declaredTotalAmount = null;
       row.lastEdited = "amount";
       row.amount = val === "" ? "" : parseFloat(val);
       if (val !== "" && Number.isFinite(Number(val))) {
@@ -2032,6 +2043,8 @@
     state.currentRecordId = null;
     state.rawImagePath = "";
     state.parseWarning = null;
+    state.assessmentWarnings = [];
+    state.declaredTotalAmount = null;
     state.needsManualEntry = false;
     state.spokenSourceText = raw;
 
@@ -2275,6 +2288,8 @@
 
     $("btn-switch-manual-clean").addEventListener("click", () => {
       state.parseWarning = null;
+      state.assessmentWarnings = [];
+      state.declaredTotalAmount = null;
       state.needsManualEntry = false;
       state.quoteItems = state.quoteItems.map((qi) => ({
         ...qi,
@@ -2290,6 +2305,7 @@
     });
 
     $("btn-add-line-item").addEventListener("click", () => {
+      state.declaredTotalAmount = null;
       state.quoteItems.push({
         name: "",
         description: "",
