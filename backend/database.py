@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -79,11 +80,21 @@ def init_db(db_path: Path | None = None) -> None:
                 residual_value REAL NOT NULL DEFAULT 0,
                 remaining_years REAL NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
+                assessment_snapshot_json TEXT,
                 FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE,
                 FOREIGN KEY (quote_id) REFERENCES quotes(id) ON DELETE CASCADE
             );
             """
         )
+
+        schema_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+        if schema_version < 1:
+            assessment_columns = {
+                row["name"] for row in conn.execute("PRAGMA table_info(assessments)").fetchall()
+            }
+            if "assessment_snapshot_json" not in assessment_columns:
+                conn.execute("ALTER TABLE assessments ADD COLUMN assessment_snapshot_json TEXT")
+            conn.execute("PRAGMA user_version = 1")
 
         count = conn.execute("SELECT COUNT(*) FROM reference_prices").fetchone()[0]
         if count == 0:
@@ -135,6 +146,7 @@ def save_assessment_record(
     quote_items: list[dict[str, Any]],
     decision: dict[str, Any],
     depreciation: dict[str, Any],
+    assessment_snapshot: dict[str, Any] | None = None,
     record_id: int | None = None,
     db_path: Path | None = None,
 ) -> tuple[int, str]:
@@ -147,6 +159,8 @@ def save_assessment_record(
                 "SELECT id, item_id, quote_id, created_at FROM assessments WHERE id = ?",
                 (record_id,),
             ).fetchone()
+            if existing is None:
+                raise LookupError(f"评估记录不存在: {record_id}")
         else:
             existing = None
 
@@ -203,7 +217,8 @@ def save_assessment_record(
                 UPDATE assessments
                 SET suggestion = ?, repair_to_residual_ratio = ?, rule_id = ?,
                     reason = ?, estimated_overpay = ?, age_years = ?,
-                    residual_value = ?, remaining_years = ?, created_at = ?
+                    residual_value = ?, remaining_years = ?, created_at = ?,
+                    assessment_snapshot_json = ?
                 WHERE id = ?
                 """,
                 (
@@ -216,6 +231,7 @@ def save_assessment_record(
                     depreciation["residual_value"],
                     depreciation["remaining_years"],
                     now,
+                    _serialize_snapshot(assessment_snapshot, int(record_id), now),
                     record_id,
                 ),
             )
@@ -273,8 +289,9 @@ def save_assessment_record(
             """
             INSERT INTO assessments
                 (item_id, quote_id, suggestion, repair_to_residual_ratio, rule_id,
-                 reason, estimated_overpay, age_years, residual_value, remaining_years, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 reason, estimated_overpay, age_years, residual_value, remaining_years, created_at,
+                 assessment_snapshot_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 item_id,
@@ -288,9 +305,15 @@ def save_assessment_record(
                 depreciation["residual_value"],
                 depreciation["remaining_years"],
                 now,
+                None,
             ),
         )
         new_id = int(cur.lastrowid)
+        if assessment_snapshot is not None:
+            conn.execute(
+                "UPDATE assessments SET assessment_snapshot_json = ? WHERE id = ?",
+                (_serialize_snapshot(assessment_snapshot, new_id, now), new_id),
+            )
         conn.commit()
         return new_id, now
     finally:
@@ -336,6 +359,7 @@ def get_record_raw(record_id: int, db_path: Path | None = None) -> dict[str, Any
             SELECT
                 a.id AS record_id,
                 a.created_at AS created_at,
+                a.assessment_snapshot_json,
                 a.item_id,
                 a.quote_id,
                 i.name AS item_name,
@@ -369,6 +393,7 @@ def get_record_raw(record_id: int, db_path: Path | None = None) -> dict[str, Any
         return {
             "record_id": row["record_id"],
             "created_at": row["created_at"],
+            "assessment_snapshot": row["assessment_snapshot_json"],
             "raw_image_path": row["raw_image_path"],
             "total_amount": row["total_amount"],
             "item": {
@@ -383,6 +408,17 @@ def get_record_raw(record_id: int, db_path: Path | None = None) -> dict[str, Any
         }
     finally:
         conn.close()
+
+
+def _serialize_snapshot(
+    snapshot: dict[str, Any] | None, record_id: int, created_at: str
+) -> str | None:
+    if snapshot is None:
+        return None
+    payload = dict(snapshot)
+    payload["record_id"] = record_id
+    payload["created_at"] = created_at
+    return json.dumps(payload, ensure_ascii=False, allow_nan=False)
 
 
 def delete_record(record_id: int, db_path: Path | None = None) -> bool:

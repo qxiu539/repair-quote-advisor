@@ -5,16 +5,24 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class QuoteLineItemInput(BaseModel):
     name: str = Field(..., min_length=1, description="项目名称")
     description: str = Field(default="", description="补充描述")
-    quantity: float = Field(default=1.0, gt=0, description="数量")
-    unit_price: Optional[float] = Field(default=None, ge=0, description="单价")
-    amount: Optional[float] = Field(default=None, ge=0, description="金额")
-    confidence: float = Field(default=1.0, ge=0.0, le=1.0, description="识别置信度 0-1")
+    quantity: float = Field(default=1.0, gt=0, allow_inf_nan=False, description="数量")
+    unit_price: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False, description="单价")
+    amount: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False, description="金额")
+    confidence: float = Field(default=1.0, ge=0.0, le=1.0, allow_inf_nan=False, description="识别置信度 0-1")
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("报价项目名称不能为空")
+        return value
 
 
 class ParsedQuoteResponse(BaseModel):
@@ -34,18 +42,26 @@ class ItemInput(BaseModel):
         ..., description="品类"
     )
     purchase_date: date = Field(..., description="购买日期")
-    purchase_price: float = Field(..., gt=0, description="购买价")
+    purchase_price: float = Field(..., gt=0, allow_inf_nan=False, description="购买价")
     expected_life_years: Optional[float] = Field(
-        default=None, gt=0, le=30, description="预期寿命年数，不填则取品类默认值"
+        default=None, gt=0, le=30, allow_inf_nan=False, description="预期寿命年数，不填则取品类默认值"
     )
     repair_count: int = Field(default=0, ge=0, description="历史维修次数")
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("物品名称不能为空")
+        return value
 
 
 class AssessRequest(BaseModel):
     item: ItemInput
     quote_items: list[QuoteLineItemInput] = Field(..., min_length=1)
     raw_image_path: str = ""
-    total_amount: Optional[float] = Field(default=None, ge=0)
+    total_amount: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
     save_record: bool = Field(default=True, description="是否保存到历史记录")
     record_id: Optional[int] = Field(
         default=None, description="若传入已有评估记录 ID，则原地更新该记录"
@@ -75,6 +91,7 @@ class EvaluatedQuoteItem(BaseModel):
     overpay: float
     reason: str
     needs_review: bool = False
+    amount_mismatch: bool = False
 
 
 class DepreciationResult(BaseModel):
@@ -119,6 +136,12 @@ class AssessmentResponse(BaseModel):
     acceptance_checklist: list[str]
     family_summary: str = ""
     replace_reference: Optional[ReplaceReference] = None
+    declared_total_amount: Optional[float] = None
+    line_items_total_amount: float = 0.0
+    total_amount_difference: float = 0.0
+    totals_match: bool = True
+    needs_manual_review: bool = False
+    warnings: list[str] = Field(default_factory=list)
 
 
 class ReferencePriceItem(BaseModel):

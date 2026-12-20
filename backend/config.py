@@ -9,13 +9,25 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(PROJECT_ROOT / ".env")
+
 BACKEND_DIR = PROJECT_ROOT / "backend"
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 SAMPLES_DIR = PROJECT_ROOT / "samples"
 UPLOADS_DIR = BACKEND_DIR / "uploads"
 DB_PATH = Path(os.getenv("REPAIR_DB_PATH", str(BACKEND_DIR / "repair_advisor.db")))
 
-load_dotenv(PROJECT_ROOT / ".env")
+
+def _positive_int_env(name: str, default: int) -> int:
+    try:
+        value = int(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+    return value if value > 0 else default
+
+
+MAX_UPLOAD_BYTES = _positive_int_env("MAX_UPLOAD_BYTES", 10 * 1024 * 1024)
+MAX_IMAGE_PIXELS = _positive_int_env("MAX_IMAGE_PIXELS", 20_000_000)
 
 CATEGORIES = ["空调", "洗衣机", "热水器", "冰箱", "油烟机"]
 
