@@ -2,19 +2,41 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
-from typing import Literal, Optional
+from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class QuoteLineItemInput(BaseModel):
-    name: str = Field(..., min_length=1, description="项目名称")
+    unit: str = Field("", max_length=8)
+    confirmed: bool = False
+
+    @model_validator(mode="after")
+    def valid_credit(self):
+        if (
+            self.amount is not None
+            and self.amount < 0
+            and not re.search("优惠|减免|折扣|抵扣|立减|满减", self.name)
+        ):
+            raise ValueError("负金额请单独列为优惠或减免")
+        return self
+
+    name: str = Field(..., min_length=1, max_length=100, description="项目名称")
     description: str = Field(default="", description="补充描述")
-    quantity: float = Field(default=1.0, gt=0, allow_inf_nan=False, description="数量")
-    unit_price: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False, description="单价")
-    amount: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False, description="金额")
-    confidence: float = Field(default=1.0, ge=0.0, le=1.0, allow_inf_nan=False, description="识别置信度 0-1")
+    quantity: float = Field(
+        default=1.0, ge=0.001, le=1e8, allow_inf_nan=False, description="数量"
+    )
+    unit_price: float | None = Field(
+        default=None, ge=0, le=1e8, allow_inf_nan=False, description="单价"
+    )
+    amount: float | None = Field(
+        default=None, ge=-1e8, le=1e8, allow_inf_nan=False, description="金额"
+    )
+    confidence: float = Field(
+        default=1.0, ge=0.0, le=1.0, allow_inf_nan=False, description="识别置信度 0-1"
+    )
 
     @field_validator("name")
     @classmethod
@@ -28,12 +50,12 @@ class QuoteLineItemInput(BaseModel):
 class ParsedQuoteResponse(BaseModel):
     mode: Literal["demo", "ai", "fallback"]
     raw_image_path: str = ""
-    total_amount: Optional[float] = None
+    total_amount: float | None = None
     items: list[QuoteLineItemInput] = Field(default_factory=list)
     needs_manual_entry: bool = False
-    warning: Optional[str] = None
-    suggested_preset_id: Optional[str] = None
-    suggested_item: Optional[dict[str, object]] = None
+    warning: str | None = None
+    suggested_preset_id: str | None = None
+    suggested_item: dict[str, object] | None = None
 
 
 class ItemInput(BaseModel):
@@ -41,10 +63,18 @@ class ItemInput(BaseModel):
     category: Literal["空调", "洗衣机", "热水器", "冰箱", "油烟机"] = Field(
         ..., description="品类"
     )
-    purchase_date: date = Field(..., description="购买日期")
-    purchase_price: float = Field(..., gt=0, allow_inf_nan=False, description="购买价")
-    expected_life_years: Optional[float] = Field(
-        default=None, gt=0, le=30, allow_inf_nan=False, description="预期寿命年数，不填则取品类默认值"
+    warranty: str = ""
+    brand_model: str = ""
+    purchase_date: date | None = Field(None, description="购买日期")
+    purchase_price: float | None = Field(
+        None, gt=0, le=1e8, allow_inf_nan=False, description="购买价"
+    )
+    expected_life_years: float | None = Field(
+        default=None,
+        gt=0,
+        le=30,
+        allow_inf_nan=False,
+        description="预期寿命年数，不填则取品类默认值",
     )
     repair_count: int = Field(default=0, ge=0, description="历史维修次数")
 
@@ -59,11 +89,14 @@ class ItemInput(BaseModel):
 
 class AssessRequest(BaseModel):
     item: ItemInput
-    quote_items: list[QuoteLineItemInput] = Field(..., min_length=1)
-    raw_image_path: str = ""
-    total_amount: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    demo: bool = False
+    quote_items: list[QuoteLineItemInput] = Field(..., min_length=1, max_length=100)
+    raw_image_path: str = Field(
+        "", pattern=r"^(?:/(?:uploads|samples)/[a-zA-Z0-9_-]+\.(?:jpeg|jpg|png|webp))?$"
+    )
+    total_amount: float | None = Field(default=None, ge=0, le=1e8, allow_inf_nan=False)
     save_record: bool = Field(default=True, description="是否保存到历史记录")
-    record_id: Optional[int] = Field(
+    record_id: int | None = Field(
         default=None, description="若传入已有评估记录 ID，则原地更新该记录"
     )
 
@@ -82,12 +115,14 @@ class EvaluatedQuoteItem(BaseModel):
     name: str
     description: str
     quantity: float
-    unit_price: float
-    amount: float
+    unit: str = ""
+    confirmed: bool = False
+    unit_price: float | None
+    amount: float | None
     confidence: float
     matched: bool
-    verdict: Literal["normal", "suspicious", "unknown"]
-    ref_range: Optional[ReferenceRangeInfo] = None
+    verdict: Literal["normal", "suspicious", "unknown", "discount"]
+    ref_range: ReferenceRangeInfo | None = None
     overpay: float
     reason: str
     needs_review: bool = False
@@ -104,17 +139,17 @@ class DepreciationResult(BaseModel):
 
 
 class DecisionResult(BaseModel):
-    suggestion: Literal["repair", "negotiate", "replace"]
+    suggestion: Literal["repair", "negotiate", "replace", "pending"]
     suggestion_label: str
-    total_quote_amount: float
+    total_quote_amount: float | None
     repair_to_residual_ratio: float
     repair_to_residual_percent: int
-    rule_id: Literal["R1", "R2", "R3", "R4"]
+    rule_id: Literal["R1", "R2", "R3", "R4", "WAIT"]
     reason: str
     estimated_overpay: float
     target_negotiate_price: float
-    annual_replace_cost_low: Optional[float] = None
-    annual_replace_cost_high: Optional[float] = None
+    annual_replace_cost_low: float | None = None
+    annual_replace_cost_high: float | None = None
 
 
 class ReplaceReference(BaseModel):
@@ -124,27 +159,38 @@ class ReplaceReference(BaseModel):
 
 
 class AssessmentResponse(BaseModel):
-    record_id: Optional[int] = None
-    created_at: Optional[str] = None
+    record_id: int | None = None
+    created_at: str | None = None
     raw_image_path: str = ""
     item: dict[str, object]
     quote_items: list[EvaluatedQuoteItem]
-    depreciation: DepreciationResult
+    version: str = "2.0"
+    price_version: str = "ee4f925-demo"
+    coverage: dict = Field(default_factory=dict)
+    risks: list[dict] = Field(default_factory=list)
+    legacy: bool = False
+    depreciation: DepreciationResult | None
     decision: DecisionResult
     abnormal_item_scripts: list[str]
     negotiate_questions: list[str]
     acceptance_checklist: list[str]
     family_summary: str = ""
-    replace_reference: Optional[ReplaceReference] = None
-    declared_total_amount: Optional[float] = None
-    line_items_total_amount: float = 0.0
-    total_amount_difference: float = 0.0
+    replace_reference: ReplaceReference | None = None
+    declared_total_amount: float | None = None
+    line_items_total_amount: float | None = 0.0
+    total_amount_difference: float | None = 0.0
     totals_match: bool = True
     needs_manual_review: bool = False
     warnings: list[str] = Field(default_factory=list)
 
 
 class ReferencePriceItem(BaseModel):
+    unit: str = "次"
+    region: str = "未细分"
+    source_url: str | None = None
+    scope: str = "未明确"
+    status: str = "演示参考 · 未独立核实"
+    version: str = "ee4f925-demo"
     id: int
     category: str
     item_alias: str
@@ -159,11 +205,11 @@ class RecordSummary(BaseModel):
     created_at: str
     item_name: str
     category: str
-    total_amount: float
+    total_amount: float | None
     residual_value: float
     repair_to_residual_ratio: float
     repair_to_residual_percent: int
-    suggestion: Literal["repair", "negotiate", "replace"]
+    suggestion: Literal["repair", "negotiate", "replace", "pending"]
     suggestion_label: str
     rule_id: str
     estimated_overpay: float

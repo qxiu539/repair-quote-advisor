@@ -90,20 +90,47 @@ def init_db(db_path: Path | None = None) -> None:
         schema_version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         if schema_version < 1:
             assessment_columns = {
-                row["name"] for row in conn.execute("PRAGMA table_info(assessments)").fetchall()
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(assessments)").fetchall()
             }
             if "assessment_snapshot_json" not in assessment_columns:
-                conn.execute("ALTER TABLE assessments ADD COLUMN assessment_snapshot_json TEXT")
+                conn.execute(
+                    "ALTER TABLE assessments ADD COLUMN assessment_snapshot_json TEXT"
+                )
             conn.execute("PRAGMA user_version = 1")
 
-        count = conn.execute("SELECT COUNT(*) FROM reference_prices").fetchone()[0]
-        if count == 0:
-            conn.executemany(
-                """
-                INSERT INTO reference_prices (category, item_alias, low, high, basis, updated_at)
-                VALUES (:category, :item_alias, :low, :high, :basis, :updated_at)
-                """,
-                REFERENCE_PRICE_SEED,
+        conn.execute("""CREATE TABLE IF NOT EXISTS feedback (
+            id INTEGER PRIMARY KEY, category TEXT, city TEXT, project TEXT,
+            quoted REAL, actual REAL, result TEXT, warranty TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS reference_details (
+            price_id INTEGER PRIMARY KEY REFERENCES reference_prices(id), unit TEXT,
+            region TEXT DEFAULT '未细分', source_url TEXT, scope TEXT,
+            status TEXT DEFAULT '演示参考 · 未独立核实', version TEXT DEFAULT 'ee4f925-demo')""")
+        # A one-time additive migration. Never replace locally edited prices.
+        conn.execute("CREATE TABLE IF NOT EXISTS migrations(name TEXT PRIMARY KEY)")
+        if not conn.execute(
+            "SELECT 1 FROM migrations WHERE name='v2-prices'"
+        ).fetchone():
+            for r in REFERENCE_PRICE_SEED:
+                conn.execute(
+                    """INSERT INTO reference_prices(category,item_alias,low,high,basis,updated_at)
+                    SELECT :category,:item_alias,:low,:high,:basis,:updated_at
+                    WHERE NOT EXISTS (SELECT 1 FROM reference_prices WHERE category=:category
+                        AND item_alias=:item_alias)""",
+                    r,
+                )
+            conn.execute("INSERT INTO migrations VALUES('v2-prices')")
+        for r in conn.execute("SELECT * FROM reference_prices"):
+            unit = "米" if "铜管" in r["item_alias"] else "次"
+            scope = (
+                "含工时"
+                if any(x in r["basis"] for x in ["含人工", "及工时", "含工时"])
+                else "人工及配件范围请另核实"
+            )
+            conn.execute(
+                "INSERT OR IGNORE INTO reference_details(price_id,unit,scope) VALUES(?,?,?)",
+                (r["id"], unit, scope),
             )
         conn.commit()
     finally:
@@ -115,24 +142,12 @@ def fetch_reference_prices(
 ) -> list[dict[str, Any]]:
     conn = get_connection(db_path)
     try:
-        if category:
-            rows = conn.execute(
-                """
-                SELECT id, category, item_alias, low, high, basis, updated_at
-                FROM reference_prices
-                WHERE category = ?
-                ORDER BY id ASC
-                """,
-                (category,),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                """
-                SELECT id, category, item_alias, low, high, basis, updated_at
-                FROM reference_prices
-                ORDER BY id ASC
-                """
-            ).fetchall()
+        rows = conn.execute(
+            """SELECT p.*, d.unit,d.region,d.source_url,d.scope,d.status,d.version
+            FROM reference_prices p JOIN reference_details d ON p.id=d.price_id
+            WHERE (? IS NULL OR p.category=?) ORDER BY p.id""",
+            (category, category),
+        ).fetchall()
         return [dict(row) for row in rows]
     finally:
         conn.close()
@@ -205,7 +220,9 @@ def save_assessment_record(
                         qi["name"],
                         qi.get("description", ""),
                         qi["quantity"],
-                        qi["unit_price"],
+                        qi["unit_price"]
+                        if qi["unit_price"] is not None
+                        else abs(qi["amount"] / qi["quantity"]),
                         qi["amount"],
                         qi.get("confidence", 1.0),
                     )
@@ -277,7 +294,9 @@ def save_assessment_record(
                     qi["name"],
                     qi.get("description", ""),
                     qi["quantity"],
-                    qi["unit_price"],
+                    qi["unit_price"]
+                    if qi["unit_price"] is not None
+                    else abs(qi["amount"] / qi["quantity"]),
                     qi["amount"],
                     qi.get("confidence", 1.0),
                 )
@@ -329,6 +348,7 @@ def list_records(limit: int = 50, db_path: Path | None = None) -> list[dict[str,
                 a.id,
                 a.created_at,
                 a.suggestion,
+                a.assessment_snapshot_json IS NULL AS legacy,
                 a.repair_to_residual_ratio,
                 a.rule_id,
                 a.reason,
@@ -350,7 +370,9 @@ def list_records(limit: int = 50, db_path: Path | None = None) -> list[dict[str,
         conn.close()
 
 
-def get_record_raw(record_id: int, db_path: Path | None = None) -> dict[str, Any] | None:
+def get_record_raw(
+    record_id: int, db_path: Path | None = None
+) -> dict[str, Any] | None:
     """Return raw item, quote, line items, and assessment header for recomputation."""
     conn = get_connection(db_path)
     try:

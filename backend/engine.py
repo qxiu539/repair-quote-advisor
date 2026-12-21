@@ -6,8 +6,9 @@ reference price table — reproducible, auditable, and free of LLM hallucination
 
 from __future__ import annotations
 
+import re
 from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from .config import (
@@ -27,13 +28,14 @@ from .schemas import (
 )
 
 SUGGESTION_LABELS: dict[str, str] = {
+    "pending": "信息不足，暂不判断",
     "repair": "建议修",
     "negotiate": "先砍价再修",
     "replace": "建议换新",
 }
 
 
-def _d(value: float | int | str | Decimal) -> Decimal:
+def _d(value: float | str | Decimal) -> Decimal:
     return Decimal(str(value))
 
 
@@ -65,7 +67,7 @@ def match_reference_price(
 
     Order strictly per spec:
     1. Exact alias match
-    2. Contains match (preferring the longest matching alias)
+    2. Unambiguous alias after stripping known modifiers
     3. Unmatched -> None (never fabricate a price range)
     """
     name_norm = _normalize_text(item_name)
@@ -74,32 +76,27 @@ def match_reference_price(
 
     cat_refs = [r for r in references if r["category"] == category]
 
-    # Pass 1: exact alias match
+    # Exact alias match
     for ref in cat_refs:
         aliases = [a.strip() for a in str(ref["item_alias"]).split(",") if a.strip()]
         for alias in aliases:
             if _normalize_text(alias) == name_norm:
                 return ref, alias
 
-    # Pass 2: contains match (prefer longest alias, then alias-in-name over name-in-alias)
-    candidates: list[tuple[int, int, int, dict[str, Any], str]] = []
-    for ref in cat_refs:
-        aliases = [a.strip() for a in str(ref["item_alias"]).split(",") if a.strip()]
-        for alias in aliases:
-            alias_norm = _normalize_text(alias)
-            if not alias_norm:
-                continue
-            if alias_norm in name_norm:
-                candidates.append((len(alias_norm), 1, -int(ref.get("id", 0)), ref, alias))
-            elif len(name_norm) >= 2 and name_norm in alias_norm:
-                candidates.append((len(name_norm), 0, -int(ref.get("id", 0)), ref, alias))
-
-    if candidates:
-        candidates.sort(key=lambda c: (c[0], c[1], c[2]), reverse=True)
-        _, _, _, best_ref, best_alias = candidates[0]
-        return best_ref, best_alias
-
-    return None
+    # Only remove known modifiers. A second service or ambiguous alias stays unpriced.
+    simple = re.sub(
+        r"^(家用|普通|原厂|更换|维修|安装|本次|空调|冰箱|洗衣机|热水器|油烟机)+",
+        "",
+        name_norm,
+    )
+    simple = re.sub(r"(服务费|材料费|费用|费|服务)$", "", simple)
+    hits = [
+        (r, a)
+        for r in cat_refs
+        for a in r["item_alias"].split(",")
+        if _normalize_text(a) == simple and len(simple) >= 2
+    ]
+    return hits[0] if len(hits) == 1 else None
 
 
 def evaluate_quote_items(
@@ -109,57 +106,63 @@ def evaluate_quote_items(
 ) -> tuple[list[EvaluatedQuoteItem], Decimal, Decimal]:
     """Match each quote line item, flag suspicious items, and compute totals."""
     evaluated: list[EvaluatedQuoteItem] = []
-    total_amount = Decimal("0")
-    estimated_overpay = Decimal("0")
+    total_amount = Decimal(0)
+    estimated_overpay = Decimal(0)
 
     for qi in quote_items:
         qty = _d(qi.quantity)
-        needs_review = qi.confidence < 0.7 or qi.amount is None
-        amount_mismatch = False
-
-        if qi.amount is not None:
-            amount = _round_money(_d(qi.amount))
-            if qi.unit_price is not None:
-                unit_price = _round_money(_d(qi.unit_price))
-            else:
-                unit_price = _round_money(amount / qty) if qty > 0 else amount
-        elif qi.unit_price is not None:
-            unit_price = _round_money(_d(qi.unit_price))
-            amount = _round_money(unit_price * qty)
-        else:
-            unit_price = Decimal("0")
-            amount = Decimal("0")
-
-        if qi.amount is not None and qi.unit_price is not None:
-            calculated_amount = _round_money(_d(qi.unit_price) * qty)
-            amount_mismatch = abs(amount - calculated_amount) > Decimal("0.01")
-            needs_review = needs_review or amount_mismatch
-
-        total_amount += amount
-
+        amount = None if qi.amount is None else _round_money(_d(qi.amount))
+        price = None if qi.unit_price is None else _round_money(_d(qi.unit_price))
+        mismatch = (
+            amount is not None
+            and price is not None
+            and abs(amount - _round_money(price * qty)) > Decimal("0.01")
+        )
+        review = (
+            amount is None or mismatch or (qi.confidence < 0.7 and not qi.confirmed)
+        )
+        discount = bool(re.search("优惠|减免|折扣|抵扣|立减|满减", qi.name))
+        if amount is not None:
+            if discount:
+                amount = -abs(amount)
+            total_amount += amount
         match = match_reference_price(qi.name, category, references)
-        if match is None:
+        if match and qi.unit and qi.unit != match[0].get("unit", "次"):
+            if "米" in (qi.unit, match[0].get("unit")) or qi.unit not in (
+                "件",
+                "个",
+                "次",
+                "台",
+                "套",
+            ):
+                match = None
+        if match and "铜管" in qi.name and not qi.unit:
+            match = None
+        if review or discount or not match:
+            reason = (
+                "请补录金额"
+                if amount is None
+                else "单价乘以数量与金额不符"
+                if mismatch
+                else "识别置信度低，请确认"
+                if review
+                else "优惠仅计入实付总额"
+                if discount
+                else "待核实，请确认计价单位、服务范围或拆分套餐。"
+            )
             evaluated.append(
                 EvaluatedQuoteItem(
-                    name=qi.name.strip(),
-                    description=qi.description.strip(),
-                    quantity=float(qty),
-                    unit_price=float(unit_price),
-                    amount=float(amount),
-                    confidence=qi.confidence,
+                    **{**qi.model_dump(), "amount": amount},
                     matched=False,
-                    verdict="unknown",
-                    ref_range=None,
-                    overpay=0.0,
-                    reason=(
-                        "未命中本地参考价格表，标记为待核实，不编造参考区间。"
-                        + (" 单价乘以数量与分项金额不一致，请人工核对。" if amount_mismatch else "")
-                    ),
-                    needs_review=needs_review,
-                    amount_mismatch=amount_mismatch,
+                    verdict="discount" if discount and not review else "unknown",
+                    overpay=0,
+                    reason=reason,
+                    needs_review=review,
+                    amount_mismatch=mismatch,
                 )
             )
             continue
+        needs_review = amount_mismatch = False
 
         ref, matched_alias = match
         unit_low = _d(ref["low"])
@@ -176,9 +179,11 @@ def evaluate_quote_items(
             )
             estimated_overpay += overpay
         else:
-            overpay = Decimal("0")
+            overpay = Decimal(0)
             verdict = "normal"
-            if amount < range_low and amount > 0:
+            if amount == 0:
+                reason = "已填免费，请确认没有附加条件。"
+            elif amount < range_low:
                 reason = (
                     f"报价 ¥{_fmt_rmb(amount)} 低于常见区间下限 ¥{_fmt_rmb(range_low)}，"
                     f"请注意确认配件品质与是否另有隐性收费。"
@@ -191,7 +196,9 @@ def evaluate_quote_items(
                 name=qi.name.strip(),
                 description=qi.description.strip(),
                 quantity=float(qty),
-                unit_price=float(unit_price),
+                unit_price=qi.unit_price,
+                unit=qi.unit,
+                confirmed=qi.confirmed,
                 amount=float(amount),
                 confidence=qi.confidence,
                 matched=True,
@@ -231,7 +238,7 @@ def calculate_depreciation(
     days_used = max(0, (today - item.purchase_date).days)
     age_years = _round_1dp(_d(days_used) / Decimal("365.25"))
 
-    ratio_remaining = Decimal("1") - (age_years / expected_life)
+    ratio_remaining = Decimal(1) - (age_years / expected_life)
     residual_factor = max(Decimal("0.1"), ratio_remaining)
     residual_value = _round_money(purchase_price * residual_factor)
     remaining_years = max(Decimal("0.0"), _round_1dp(expected_life - age_years))
@@ -250,8 +257,8 @@ def calculate_depreciation(
 
 def evaluate_decision(
     *,
-    total_amount: Decimal | float | int,
-    estimated_overpay: Decimal | float | int,
+    total_amount: Decimal | float,
+    estimated_overpay: Decimal | float,
     depreciation: DepreciationResult,
     category: str,
 ) -> DecisionResult:
@@ -267,20 +274,20 @@ def evaluate_decision(
             Decimal("0.0001"), rounding=ROUND_HALF_UP
         )
         percent = int(
-            (total_amount * Decimal("100") / residual).quantize(
-                Decimal("1"), rounding=ROUND_HALF_UP
+            (total_amount * Decimal(100) / residual).quantize(
+                Decimal(1), rounding=ROUND_HALF_UP
             )
         )
     else:
         ratio = Decimal("9.9999")
         percent = 999
 
-    target_negotiate_price = _round_money(residual * Decimal("0.30"))
+    target_negotiate_price = min(total_amount, _round_money(residual * Decimal("0.30")))
 
     # Exact rational boundary comparisons (avoid float jitter at 30% / 60% / 2.0 yrs)
-    lhs_100 = total_amount * Decimal("100")
-    rhs_60 = residual * Decimal("60")
-    rhs_30 = residual * Decimal("30")
+    lhs_100 = total_amount * Decimal(100)
+    rhs_60 = residual * Decimal(60)
+    rhs_30 = residual * Decimal(30)
 
     if lhs_100 >= rhs_60:
         suggestion = "replace"
@@ -302,7 +309,7 @@ def evaluate_decision(
         if estimated_overpay > 0:
             reason = (
                 f"维修总价仅占估算残值 {percent}%（≤ 30%）且剩余预期寿命 {remaining} 年（≥ 2 年），整体值得维修；"
-                f"但存在单项偏高（预估多花 ¥{_fmt_rmb(estimated_overpay)}），建议核实后再修。"
+                f"但存在单项偏高（折前超参考上限 ¥{_fmt_rmb(estimated_overpay)}），建议核实后再修。"
             )
         else:
             reason = (
@@ -345,82 +352,10 @@ def evaluate_decision(
     )
 
 
-def build_scripts_and_checklist(
-    *,
-    quote_items: list[EvaluatedQuoteItem],
-    decision: DecisionResult,
-    depreciation: DepreciationResult,
-    category: str,
-    item_name: str,
-) -> tuple[list[str], list[str], list[str], str]:
-    """Template-assemble spoken negotiation scripts, checklist, and WeChat family summary."""
-    abnormal_scripts: list[str] = []
+def inspect_lines(lines, item, total):
+    from .risk import inspect
 
-    for qi in quote_items:
-        if qi.verdict == "suspicious" and qi.ref_range is not None:
-            qty_note = f"（{qi.quantity:g} 份）" if qi.quantity != 1 else ""
-            abnormal_scripts.append(
-                f"师傅，「{qi.name}」{qty_note}您报 ¥{_fmt_rmb(qi.amount)}，我打听了下平时一般就 "
-                f"¥{_fmt_rmb(qi.ref_range.low)}–¥{_fmt_rmb(qi.ref_range.high)}（多出来约 ¥{_fmt_rmb(qi.overpay)}）。"
-                f"您跟我说说贵在啥配件还是工时上？能不能按正常行情算？"
-            )
-        elif qi.verdict == "unknown":
-            abnormal_scripts.append(
-                f"师傅，「{qi.name}」这项报 ¥{_fmt_rmb(qi.amount)}，我手头没查到常见参考价（待核实），"
-                f"您帮忙写清楚具体换什么型号的配件，这项必须现在一起做吗？"
-            )
-
-    conclusion_questions: list[str] = []
-    if decision.suggestion == "replace":
-        conclusion_questions = [
-            f"师傅，我算了下这台{category}现在大概也就值 ¥{_fmt_rmb(depreciation.residual_value)}，"
-            f"修一下要 ¥{_fmt_rmb(decision.total_quote_amount)} 实在不太划算。要是这次先不修，只结上门检测费是多少钱？",
-            "这台机器用了不少年了，修完核心部件还能保用多久？万一过俩月又出同样毛病怎么算？",
-            "单子上这几项里，哪些是必须修的、哪些可以不做？麻烦把配件费和手工费分开写一下。",
-        ]
-    elif decision.suggestion == "negotiate":
-        conclusion_questions = [
-            f"师傅，这台{category}我预算想压在 ¥{_fmt_rmb(decision.target_negotiate_price)} 以内（残值的三成），"
-            f"要是只处理最关键的毛病，总价能不能按这个数商量一下？",
-            "您要换的配件是原厂的还是副厂通用的？差价大概多少、分别保修几个月？",
-            "咱们谈好这个价之后，修的过程里不会再临时加打压费、耗材费这些了吧？",
-        ]
-    else:
-        conclusion_questions = [
-            f"师傅，那咱们就修，先说好 ¥{_fmt_rmb(decision.total_quote_amount)} 就是全包一口价，修好前不会再加收别的费用吧？",
-            "换完的配件和人工分别保修多久？麻烦您开个写明项目、金额和保修期的收据或电子凭证。",
-            "换下来的旧件麻烦留给我看一眼，修好后咱们当场开机试一遍，确认没问题再结账。",
-        ]
-
-    negotiate_questions = abnormal_scripts + conclusion_questions
-    checklist = list(CATEGORY_ACCEPTANCE_CHECKLIST.get(category, []))
-
-    # Build plain-Chinese WeChat summary for forwarding to parents / family
-    summary_lines = [
-        f"【家电维修核价：{decision.suggestion_label}】",
-        f"设备：{item_name}（约用了 {depreciation.age_years:g} 年，估算残值约 ¥{_fmt_rmb(depreciation.residual_value)}）",
-        f"师傅总报价：¥{_fmt_rmb(decision.total_quote_amount)}（占残值 {decision.repair_to_residual_percent}%）",
-    ]
-    suspicious_items = [
-        qi for qi in quote_items if qi.verdict == "suspicious" and qi.ref_range is not None
-    ]
-    if suspicious_items:
-        summary_lines.append(
-            f"\n这几项报贵了（按高值算多报约 ¥{_fmt_rmb(decision.estimated_overpay)}）："
-        )
-        for qi in suspicious_items:
-            summary_lines.append(
-                f"· {qi.name}：报 ¥{_fmt_rmb(qi.amount)}（常见 ¥{_fmt_rmb(qi.ref_range.low)}–¥{_fmt_rmb(qi.ref_range.high)}，偏高 ¥{_fmt_rmb(qi.overpay)}）"
-            )
-    else:
-        summary_lines.append("\n各项报价未发现明显高于常见区间。")
-
-    summary_lines.append("\n可以直接照着问师傅：")
-    for idx, q in enumerate(negotiate_questions[:3], start=1):
-        summary_lines.append(f"{idx}. {q}")
-
-    family_summary = "\n".join(summary_lines)
-    return abnormal_scripts, negotiate_questions, checklist, family_summary
+    return inspect(lines, item, total, CATEGORY_REPLACE_REFERENCE[item.category]["low"])
 
 
 def run_assessment(
@@ -435,6 +370,16 @@ def run_assessment(
     created_at: str | None = None,
 ) -> AssessmentResponse:
     """Run full deterministic assessment pipeline."""
+    summaries = [
+        q
+        for q in quote_items
+        if re.fullmatch(
+            r"(?:合计|小计|总计|总金额|合计金额|应付金额|总价)[:：]?", q.name
+        )
+    ]
+    quote_items = [q for q in quote_items if q not in summaries]
+    if declared_total_amount is None and summaries:
+        declared_total_amount = summaries[-1].amount
     evaluated_items, line_items_total_amount, estimated_overpay = evaluate_quote_items(
         quote_items=quote_items,
         category=item.category,
@@ -450,28 +395,106 @@ def run_assessment(
         totals_match = abs(total_difference) <= Decimal("0.01")
 
     warnings: list[str] = []
-    if not totals_match:
+    if not totals_match and all(q.amount is not None for q in evaluated_items):
         warnings.append(
             f"单据总额 ¥{_fmt_rmb(total_amount)} 与分项合计 ¥{_fmt_rmb(line_items_total_amount)} "
             f"相差 ¥{_fmt_rmb(abs(total_difference))}，请人工核对。"
         )
     if any(qi.amount_mismatch for qi in evaluated_items):
         warnings.append("至少一个分项的单价乘以数量与分项金额不一致，请人工核对。")
-    depreciation = calculate_depreciation(item=item, ref_date=ref_date)
-    decision = evaluate_decision(
-        total_amount=total_amount,
-        estimated_overpay=estimated_overpay,
-        depreciation=depreciation,
-        category=item.category,
+    missing = any(q.amount is None for q in evaluated_items) or not evaluated_items
+    if missing:
+        warnings.append("请补齐项目及金额，免费项目请明确填 0。")
+        totals_match = False
+    if any(q.confidence < 0.7 and not q.confirmed for q in evaluated_items):
+        warnings.append("请逐项确认低置信度内容。")
+    if any(
+        q.amount is None or abs(_d(q.amount) - total_amount) > Decimal(".01")
+        for q in summaries
+    ):
+        warnings.append("合计行不一致，请移除小计并填写整单金额。")
+    if any(
+        q.amount is not None and q.amount < 0 and q.verdict != "discount"
+        for q in evaluated_items
+    ):
+        warnings.append("请核实优惠金额。")
+    if line_items_total_amount < 0 or not any(
+        q.verdict != "discount" for q in evaluated_items
+    ):
+        warnings.append("请检查收费和减免明细。")
+    if any(q.verdict == "discount" for q in evaluated_items):
+        warnings_note = "差额按折前单项计算，优惠仅抵扣整单。"
+    else:
+        warnings_note = ""
+    coverage, risks = inspect_lines(evaluated_items, item, total_amount)
+    dep_ok = (
+        item.purchase_date
+        and item.purchase_date <= (ref_date or date.today())
+        and item.purchase_price
     )
-    abnormal_scripts, negotiate_questions, checklist, family_summary = build_scripts_and_checklist(
-        quote_items=evaluated_items,
-        decision=decision,
-        depreciation=depreciation,
-        category=item.category,
-        item_name=item.name,
+    depreciation = (
+        calculate_depreciation(item=item, ref_date=ref_date) if dep_ok else None
     )
-
+    if not depreciation:
+        warnings.append("补充购买日期和原价后才能估算残值。")
+    elif depreciation.residual_value <= 0:
+        warnings.append("请核实购买价格。")
+    if warnings:
+        decision = DecisionResult(
+            suggestion="pending",
+            suggestion_label="信息不足，暂不判断",
+            total_quote_amount=None
+            if missing and declared_total_amount is None
+            else float(total_amount),
+            rule_id="WAIT",
+            reason=" ".join(warnings),
+            repair_to_residual_ratio=0,
+            repair_to_residual_percent=0,
+            estimated_overpay=float(estimated_overpay),
+            target_negotiate_price=0,
+        )
+    else:
+        decision = evaluate_decision(
+            total_amount=total_amount,
+            estimated_overpay=estimated_overpay,
+            depreciation=depreciation,
+            category=item.category,
+        )
+    abnormal_scripts = list(dict.fromkeys(r["ask"] for r in risks))
+    negotiate_questions = abnormal_scripts.copy()
+    if (
+        decision.suggestion == "negotiate"
+        and decision.target_negotiate_price < total_amount
+    ):
+        negotiate_questions.append(
+            f"师傅，预算约 ¥{_fmt_rmb(decision.target_negotiate_price)}，能否只处理必要项目？"
+        )
+    if decision.suggestion == "replace":
+        negotiate_questions.append("如果暂时不修，只付检测费需要多少钱？")
+    negotiate_questions += [
+        "能把材料和工时分开写清楚吗？",
+        "确认总价后，还会有其他收费吗？",
+        "配件和人工分别保修多久？",
+    ]
+    checklist = CATEGORY_ACCEPTANCE_CHECKLIST[item.category]
+    money = (
+        "待补齐"
+        if decision.total_quote_amount is None
+        else "¥" + _fmt_rmb(decision.total_quote_amount)
+    )
+    family_summary = (
+        f"修查查 · {item.category} ｜ {decision.suggestion_label}\n报价 {money}"
+    )
+    if depreciation:
+        family_summary += f" · 估算残值 ¥{_fmt_rmb(depreciation.residual_value)}"
+    family_summary += f"\n已核价 {coverage['matched']}/{coverage['count']} 项。"
+    if coverage["matched"]:
+        family_summary += f"折前超出参考上限 ¥{_fmt_rmb(estimated_overpay)}。"
+    if coverage["count"] > coverage["matched"]:
+        family_summary += "其余项目待核实。"
+    if warnings:
+        family_summary += " ".join(warnings)
+    family_summary += "\n" + warnings_note + "本地演示参考，非实际节省金额。"
     replace_ref_raw = CATEGORY_REPLACE_REFERENCE.get(item.category)
     replace_ref = (
         ReplaceReference(
@@ -496,7 +519,11 @@ def run_assessment(
         item={
             "name": item.name,
             "category": item.category,
-            "purchase_date": item.purchase_date.isoformat(),
+            "purchase_date": item.purchase_date.isoformat()
+            if item.purchase_date
+            else None,
+            "brand_model": item.brand_model,
+            "warranty": item.warranty,
             "purchase_price": item.purchase_price,
             "expected_life_years": expected_life,
             "repair_count": item.repair_count,
@@ -514,9 +541,11 @@ def run_assessment(
             if declared_total_amount is not None
             else None
         ),
-        line_items_total_amount=float(line_items_total_amount),
-        total_amount_difference=float(total_difference),
+        coverage=coverage,
+        risks=risks,
+        line_items_total_amount=None if missing else float(line_items_total_amount),
+        total_amount_difference=None if missing else float(total_difference),
         totals_match=totals_match,
-        needs_manual_review=(not totals_match or any(qi.needs_review for qi in evaluated_items)),
+        needs_manual_review=bool(warnings),
         warnings=warnings,
     )

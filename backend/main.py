@@ -4,18 +4,22 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import re
+import time
 import uuid
 import warnings
-from io import BytesIO
 from contextlib import asynccontextmanager
-from typing import Optional
+from datetime import datetime
+from io import BytesIO
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 
+from . import database as db
 from .config import (
     CATEGORIES,
     CATEGORY_DEFAULT_LIFE_YEARS,
@@ -38,14 +42,15 @@ from .database import (
 from .engine import SUGGESTION_LABELS, run_assessment
 from .ocr import parse_quote_image
 from .schemas import (
-    AssessRequest,
     AssessmentResponse,
+    AssessRequest,
     ItemInput,
     ParsedQuoteResponse,
     QuoteLineItemInput,
     RecordSummary,
     ReferencePriceItem,
 )
+from .services import router
 
 logger = logging.getLogger(__name__)
 SUPPORTED_IMAGE_FORMATS = {
@@ -79,7 +84,13 @@ async def _read_and_validate_upload(file: UploadFile) -> tuple[bytes, str, str]:
                 image_format = (image.format or "").upper()
                 width, height = image.size
                 image.verify()
-    except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+    except (
+        UnidentifiedImageError,
+        OSError,
+        SyntaxError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+    ) as exc:
         raise HTTPException(status_code=422, detail="图片文件无效或已损坏") from exc
 
     if image_format not in SUPPORTED_IMAGE_FORMATS:
@@ -88,6 +99,11 @@ async def _read_and_validate_upload(file: UploadFile) -> tuple[bytes, str, str]:
         raise HTTPException(status_code=413, detail="图片像素总数超过允许上限")
 
     mime_type, suffix = SUPPORTED_IMAGE_FORMATS[image_format]
+    try:
+        with Image.open(BytesIO(image_bytes)) as img:
+            img.load()
+    except (OSError, ValueError):
+        raise HTTPException(422, "图片解码失败，请重新拍摄")
     return image_bytes, mime_type, suffix
 
 
@@ -95,22 +111,50 @@ async def _read_and_validate_upload(file: UploadFile) -> tuple[bytes, str, str]:
 async def lifespan(_app: FastAPI):
     UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
     init_db()
+    cleanup()
     yield
 
 
 app = FastAPI(
-    title="维修报价核查与物品残值决策",
+    title="修查查 · AI 维修避坑与消费决策助手",
     description="拍一张维修报价单，逐项对照参考价格区间、按直线折旧估算残值，给出修/砍价/换新结论与核实话术。",
-    version="0.1.0",
+    version="2.0",
     lifespan=lifespan,
 )
 
+app.include_router(router)
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
 )
+
+
+@app.middleware("http")
+async def local_only(request, call_next):
+    from urllib.parse import urlsplit
+
+    from fastapi.responses import JSONResponse
+
+    origin = request.headers.get("origin")
+    if origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return JSONResponse({"detail": "请从本机页面访问"}, status_code=403)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    return response
+
+
+def cleanup(single=None):
+    with db.get_connection() as conn:
+        paths = {r[0] for r in conn.execute("SELECT raw_image_path FROM quotes")}
+    for p in UPLOADS_DIR.iterdir():
+        if not re.fullmatch(r"[0-9a-f]{12,32}\.(?:jpg|png|webp|jpeg)", p.name):
+            continue
+        url = "/uploads/" + p.name
+        if url in paths or p.is_symlink():
+            continue
+        if url == single or (not single and time.time() - p.stat().st_mtime > 86400):
+            p.unlink(missing_ok=True)
 
 
 @app.get("/api/health")
@@ -130,14 +174,15 @@ def api_presets() -> dict[str, object]:
         "categories": CATEGORIES,
         "default_life_years": CATEGORY_DEFAULT_LIFE_YEARS,
         "presets": get_demo_presets(),
+        "ai": bool(os.getenv("OPENAI_API_KEY") or os.getenv("GEMINI_API_KEY")),
     }
 
 
 @app.post("/api/quote/parse", response_model=ParsedQuoteResponse)
 async def api_parse_quote(
-    file: Optional[UploadFile] = File(default=None),
+    file: UploadFile | None = File(default=None),
     demo_mode: bool = Form(default=DEFAULT_DEMO_MODE),
-    preset_id: Optional[str] = Form(default=None),
+    preset_id: str | None = Form(default=None),
 ) -> ParsedQuoteResponse:
     raw_image_path = ""
     image_bytes: bytes | None = None
@@ -156,7 +201,7 @@ async def api_parse_quote(
         saved_path.write_bytes(image_bytes)
         raw_image_path = f"/uploads/{saved_name}"
 
-    return await parse_quote_image(
+    parsed = await parse_quote_image(
         image_bytes=image_bytes,
         mime_type=mime_type,
         filename=filename,
@@ -164,6 +209,7 @@ async def api_parse_quote(
         demo_mode=demo_mode,
         preset_id=preset_id,
     )
+    return parsed
 
 
 @app.post("/api/assess", response_model=AssessmentResponse)
@@ -177,7 +223,7 @@ def api_assess(payload: AssessRequest) -> AssessmentResponse:
         declared_total_amount=payload.total_amount,
     )
 
-    if payload.save_record:
+    if payload.save_record and not payload.demo and not assessment.needs_manual_review:
         try:
             record_id, created_at = save_assessment_record(
                 item_data=assessment.item,
@@ -199,7 +245,7 @@ def api_assess(payload: AssessRequest) -> AssessmentResponse:
 
 @app.get("/api/references", response_model=list[ReferencePriceItem])
 def api_references(
-    category: Optional[str] = Query(default=None, description="按品类筛选参考价目表"),
+    category: str | None = Query(default=None, description="按品类筛选参考价目表"),
 ) -> list[ReferencePriceItem]:
     rows = fetch_reference_prices(category=category)
     return [ReferencePriceItem(**row) for row in rows]
@@ -210,6 +256,15 @@ def api_records(limit: int = Query(default=50, ge=1, le=200)) -> list[RecordSumm
     rows = list_records(limit=limit)
     summaries: list[RecordSummary] = []
     for row in rows:
+        if row["legacy"]:
+            decision = api_record_detail(int(row["id"])).decision
+            row.update(
+                suggestion=decision.suggestion,
+                reason=decision.reason,
+                rule_id=decision.rule_id,
+                total_amount=decision.total_quote_amount,
+                repair_to_residual_ratio=decision.repair_to_residual_ratio,
+            )
         ratio = float(row["repair_to_residual_ratio"])
         summaries.append(
             RecordSummary(
@@ -217,12 +272,14 @@ def api_records(limit: int = Query(default=50, ge=1, le=200)) -> list[RecordSumm
                 created_at=str(row["created_at"]),
                 item_name=str(row["item_name"]),
                 category=str(row["category"]),
-                total_amount=float(row["total_amount"]),
+                total_amount=row["total_amount"],
                 residual_value=float(row["residual_value"]),
                 repair_to_residual_ratio=ratio,
                 repair_to_residual_percent=round(ratio * 100),
                 suggestion=row["suggestion"],
-                suggestion_label=SUGGESTION_LABELS.get(row["suggestion"], row["suggestion"]),
+                suggestion_label=SUGGESTION_LABELS.get(
+                    row["suggestion"], row["suggestion"]
+                ),
                 rule_id=str(row["rule_id"]),
                 estimated_overpay=float(row["estimated_overpay"]),
                 reason=str(row["reason"]),
@@ -239,7 +296,9 @@ def api_record_detail(record_id: int) -> AssessmentResponse:
 
     if raw.get("assessment_snapshot"):
         try:
-            return AssessmentResponse.model_validate(json.loads(raw["assessment_snapshot"]))
+            snapshot = json.loads(raw["assessment_snapshot"])
+            if "coverage" in snapshot:
+                return AssessmentResponse.model_validate(snapshot)
         except (json.JSONDecodeError, ValueError, TypeError) as exc:
             logger.warning(
                 "评估记录快照无效，使用兼容重算路径 record_id=%s exception_type=%s",
@@ -248,22 +307,55 @@ def api_record_detail(record_id: int) -> AssessmentResponse:
             )
 
     item_input = ItemInput(**raw["item"])
+    unclear = False
+    for qi in raw["quote_items"]:
+        if qi["amount"] == 0 and qi["confidence"] < 0.7:
+            qi.update(amount=None, unit_price=None)
+            unclear = True
     quote_items = [QuoteLineItemInput(**qi) for qi in raw["quote_items"]]
     references = fetch_reference_prices(category=item_input.category)
-    return run_assessment(
+    result = run_assessment(
+        ref_date=datetime.fromisoformat(raw["created_at"]).date(),
         item=item_input,
         quote_items=quote_items,
         references=references,
         raw_image_path=str(raw["raw_image_path"]),
-        declared_total_amount=float(raw["total_amount"]),
+        declared_total_amount=None
+        if unclear and not raw["total_amount"]
+        else float(raw["total_amount"]),
         record_id=int(raw["record_id"]),
         created_at=str(raw["created_at"]),
     )
 
+    result.legacy = True
+    result.warnings.append("旧记录仅保留原决策，分项按现有演示参考重建。")
+    if not result.needs_manual_review:
+        with db.get_connection() as conn:
+            old = conn.execute(
+                "SELECT * FROM assessments WHERE id=?", (record_id,)
+            ).fetchone()
+        for k in (
+            "rule_id",
+            "suggestion",
+            "reason",
+            "estimated_overpay",
+            "repair_to_residual_ratio",
+        ):
+            setattr(result.decision, k, old[k])
+        result.decision.suggestion_label = SUGGESTION_LABELS[old["suggestion"]]
+        result.decision.repair_to_residual_percent = round(
+            old["repair_to_residual_ratio"] * 100
+        )
+        result.family_summary = "旧记录 · " + old["reason"]
+    return result
+
 
 @app.delete("/api/records/{record_id}")
 def api_delete_record(record_id: int) -> dict[str, object]:
+    old = get_record_raw(record_id)
     deleted = delete_record(record_id)
+    if deleted and old["raw_image_path"].startswith("/uploads/"):
+        cleanup(old["raw_image_path"])
     if not deleted:
         raise HTTPException(status_code=404, detail="评估记录不存在")
     return {"deleted": True, "id": record_id}
@@ -275,10 +367,25 @@ UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 FRONTEND_DIR.mkdir(parents=True, exist_ok=True)
 
 app.mount("/samples", StaticFiles(directory=str(SAMPLES_DIR)), name="samples")
-app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
+
+
+@app.get("/uploads/{name}")
+def original(name: str):
+    p = UPLOADS_DIR / name
+    if (
+        not re.fullmatch(r"[0-9a-f]{12,32}\.(?:jpg|png|webp|jpeg)", name)
+        or p.is_symlink()
+        or not p.is_file()
+    ):
+        raise HTTPException(404)
+    return FileResponse(p, headers={"Cross-Origin-Resource-Policy": "same-origin"})
+
+
 app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
 
+@app.get("/standard")
+@app.get("/senior")
 @app.get("/")
 def serve_index() -> FileResponse:
     return FileResponse(str(FRONTEND_DIR / "index.html"))

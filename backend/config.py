@@ -123,7 +123,7 @@ def get_demo_presets(ref_date: date | None = None) -> list[dict[str, object]]:
             "title": "案例一：空调换新",
             "badge": "建议换新",
             "badge_tone": "replace",
-            "summary": "报价 ¥1,200｜残值 ¥1,400（占比 86%）｜预估多花 ¥500",
+            "summary": "报价 ¥1,200｜残值 ¥1,400（占比 86%）｜超参考上限 ¥500",
             "sample_image_url": "/samples/sample_ac_replace.png",
             "sample_filename": "sample_ac_replace.png",
             "needs_manual_entry": False,
