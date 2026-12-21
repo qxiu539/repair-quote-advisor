@@ -1,5 +1,1061 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>修查查 · AI 维修避坑与消费决策助手</title><link rel="icon" href="/static/logo.svg"><link rel="stylesheet" href="/static/styles.css"><link rel="stylesheet" href="/static/senior.css"></head>
-<body><header id="header"></header><main id="main" tabindex="-1"><p>修查查正在加载…</p></main>
-<dialog id="panel" aria-labelledby="pt"></dialog><div id="player" hidden></div><div id="toast" role="status" hidden></div>
-<input hidden id="photo" type="file" accept="image/jpeg,image/png,image/webp"><input hidden id="camera" type="file" accept="image/*" capture="environment">
-<script src="/static/app.js" type="module"></script></body></html>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f7f7f5" />
+  <title>修查查 · 家电维修核价与残值决策</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f514e'/%3E%3Cpath d='M9 7h14v18l-2.6-1.8-2.6 1.8-1.8-1.8-1.8 1.8-2.6-1.8L9 25V7z' fill='none' stroke='%23ffffff' stroke-width='1.9' stroke-linejoin='round'/%3E%3Cpath d='M12 12h8M12 16h5M18 17.5l1.5 1.5 3-3' fill='none' stroke='%23ffffff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <button type="button" class="brand" id="brand-home" aria-label="返回首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 3h16v18l-3-2-3 2-2-2-2 2-3-2-3 2V3z"/>
+            <path d="M8 8h8"/>
+            <path d="M8 12h5"/>
+            <path d="M15.5 13.5l1.5 1.5 3-3"/>
+          </svg>
+        </span>
+        <span class="brand-copy">
+          <span class="brand-title">修查查</span>
+          <span class="brand-sub">家电维修报价核查与残值决策</span>
+        </span>
+      </button>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost btn-sm nav-desktop-only" id="btn-open-rent-nav">租房助手</button>
+        <button type="button" class="btn btn-ghost btn-sm nav-desktop-only" id="btn-open-glossary-nav">维修术语</button>
+
+        <button type="button" class="btn btn-outline btn-sm elder-toggle-btn" id="btn-elder-mode" aria-pressed="false" title="开启大字长辈模式：字号放大、一屏只看核心结论、支持慢速语音朗读和大字展示">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 20L10 4l6 16"/>
+            <path d="M6.2 14h7.6"/>
+            <path d="M17 11h5"/>
+            <path d="M19.5 8.5v5"/>
+          </svg>
+          <span id="elder-mode-label" class="label-desktop">长辈大字版</span>
+          <span id="elder-mode-label-mobile" class="label-mobile">长辈版</span>
+        </button>
+
+        <label class="mode-switch" for="demo-mode-toggle" title="离线演示模式仅匹配内置样例图片；关闭后调用已配置的 AI 视觉模型">
+          <input type="checkbox" id="demo-mode-toggle" checked />
+          <span class="switch-track" aria-hidden="true"></span>
+          <span class="switch-label" id="demo-mode-label">演示模式</span>
+        </label>
+
+        <button type="button" class="btn btn-outline btn-sm" id="btn-open-references">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+          <span class="label-desktop">参考价目表</span>
+          <span class="label-mobile">价目表</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-content">
+    <!-- ==================== 页面一：上传与场景首页 ==================== -->
+    <section id="upload-page" class="page-view" aria-label="上传报价单">
+      <div class="workbench-hero">
+        <div class="workbench-left">
+          <h1 class="hero-headline">修前查一查，少花冤枉钱，<br />算清这台家电值不值得修</h1>
+          <p class="hero-lead">
+            拍一张上门维修报价单或说一句口头报价，逐项对照本地参考价、筛查重复与隐性收费、按使用年限估算残值，给出可解释的修换结论与现场核实问法。
+          </p>
+
+          <div class="entry-tabs" role="tablist" aria-label="录入方式">
+            <button type="button" class="entry-tab active" id="tab-upload" role="tab" aria-selected="true" aria-controls="panel-upload">
+              拍照查单
+            </button>
+            <button type="button" class="entry-tab" id="tab-voice" role="tab" aria-selected="false" aria-controls="panel-voice">
+              口头报价·说一句
+            </button>
+            <button type="button" class="entry-tab" id="tab-manual" role="tab" aria-selected="false" aria-controls="panel-manual">
+              手动录入
+            </button>
+          </div>
+
+          <div id="panel-upload" class="entry-panel" role="tabpanel" aria-labelledby="tab-upload">
+            <div class="mobile-camera-cta">
+              <label class="btn btn-primary btn-block btn-lg" for="quote-camera-input">
+                <input type="file" id="quote-camera-input" accept="image/*" capture="environment" hidden />
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+                  <circle cx="12" cy="13" r="4"/>
+                </svg>
+                <span>直接拍照核价</span>
+              </label>
+              <label class="btn btn-outline btn-block" for="quote-file-input">
+                <span>从手机相册选报价单</span>
+              </label>
+            </div>
+            <label class="dropzone" id="dropzone" for="quote-file-input">
+              <input type="file" id="quote-file-input" accept="image/png,image/jpeg,image/webp" hidden />
+              <span class="dropzone-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                  <polyline points="17 8 12 3 7 8"/>
+                  <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+              </span>
+              <span class="dropzone-title">选择报价单图片，或拖到这里</span>
+              <span class="dropzone-hint" id="dropzone-hint">支持 JPG / PNG / WebP（最大 10MB）· 离线演示匹配内置样图，其他单据请切 AI 或手填</span>
+            </label>
+            <div id="upload-status" class="inline-status hidden" role="status" aria-live="polite"></div>
+          </div>
+
+          <div id="panel-voice" class="entry-panel hidden" role="tabpanel" aria-labelledby="tab-voice">
+            <div class="voice-box">
+              <div class="voice-head">
+                <strong class="voice-title">师傅没开单子？直接说一句，帮您自动查价</strong>
+                <p class="voice-sub">说出「修什么电器、大概用了几年、买时多少钱、师傅报了哪几项」，不用填表格。</p>
+              </div>
+
+              <button type="button" class="btn btn-voice btn-block" id="btn-voice-record" aria-pressed="false">
+                <span class="voice-mic-icon" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                    <line x1="12" y1="19" x2="12" y2="23"/>
+                    <line x1="8" y1="23" x2="16" y2="23"/>
+                  </svg>
+                </span>
+                <span id="voice-record-label">点一下开始说话</span>
+              </button>
+
+              <div id="voice-status" class="inline-status hidden" role="status" aria-live="polite"></div>
+
+              <div class="field">
+                <label for="voice-transcript">口头报价内容（可语音录入，也可直接打字或点下方示例）</label>
+                <textarea id="voice-transcript" rows="3" placeholder="例如：修空调，用了6年，当年3500买的，师傅口头说换主板800、加氟300、上门费100"></textarea>
+              </div>
+
+              <div id="voice-live-preview" class="voice-preview hidden" aria-live="polite"></div>
+
+              <div class="voice-examples">
+                <span class="voice-examples-label">点一句试试：</span>
+                <div class="voice-example-chips">
+                  <button type="button" class="voice-chip" data-voice-sample="修空调，用了6年，当年3500买的，师傅口头说换主板800、加氟300、上门费100">
+                    空调：换主板800、加氟300
+                  </button>
+                  <button type="button" class="voice-chip" data-voice-sample="修洗衣机，用了4年，买的时候2500，师傅说换排水泵180、上门费60">
+                    洗衣机：换排水泵180、上门60
+                  </button>
+                  <button type="button" class="voice-chip" data-voice-sample="修热水器，用了3年，买成2400，师傅说换加热管480、换镁棒220、上门费80">
+                    热水器：加热管480、镁棒220
+                  </button>
+                </div>
+              </div>
+
+              <button type="button" class="btn btn-primary btn-block btn-lg" id="btn-voice-submit">
+                听懂了，立即查价
+              </button>
+            </div>
+          </div>
+
+          <div id="panel-manual" class="entry-panel hidden" role="tabpanel" aria-labelledby="tab-manual">
+            <div class="manual-box">
+              <div class="field">
+                <label for="quick-category">先选家电品类</label>
+                <div class="select-wrap">
+                  <select id="quick-category" name="quick_category" autocomplete="off">
+                    <option value="空调">空调</option>
+                    <option value="洗衣机">洗衣机</option>
+                    <option value="热水器">热水器</option>
+                    <option value="冰箱">冰箱</option>
+                    <option value="油烟机">油烟机</option>
+                  </select>
+                </div>
+              </div>
+              <p class="manual-note">师傅口头报价或单据字迹模糊时，跳过识别直接填项目与买价；系统会自动带入该品类的常见参考寿命，进入后可随时微调。</p>
+              <button type="button" class="btn btn-primary btn-block" id="btn-manual-start">
+                进入核价与残值评估
+              </button>
+            </div>
+          </div>
+
+          <div class="home-utility-strip" aria-label="快捷辅助工具">
+            <button type="button" class="utility-pill" id="btn-home-rent">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>
+              </svg>
+              <span>租房维修权责助手</span>
+            </button>
+            <button type="button" class="utility-pill" id="btn-home-glossary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+              </svg>
+              <span>维修术语大白话</span>
+            </button>
+            <button type="button" class="utility-pill" id="btn-home-senior-help">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              </svg>
+              <span>听一听怎么使用</span>
+            </button>
+          </div>
+        </div>
+
+        <aside class="workbench-right" aria-label="典型报价单样例">
+          <div class="aside-head">
+            <h2>点一个场景直接看效果</h2>
+            <span class="aside-meta">模拟单不污染历史</span>
+          </div>
+          <div id="preset-list" class="preset-stack"></div>
+          <div class="preset-secondary-row">
+            <button type="button" class="preset-mini-btn" id="btn-sample-washer">
+              <span>洗衣机建议修</span>
+              <span class="tag tag-repair num">¥300 · 占 20%</span>
+            </button>
+            <button type="button" class="preset-mini-btn" id="btn-sample-blurry">
+              <span>字迹模糊手写单</span>
+              <span class="tag tag-warning">待确认容错</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <section class="ledger-section" aria-labelledby="history-heading">
+        <div class="section-bar">
+          <div>
+            <h2 id="history-heading">历史评估记录</h2>
+            <p class="section-desc">核对无误的真实单据可手动保存留档（模拟案例默认隔离），点击任意一条可复查或更新</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-refresh-records">刷新</button>
+        </div>
+        <div id="records-list" class="records-ledger">
+          <div class="empty-ledger">还没有评估记录。点上方任意样例单体验，或上传/录入真实报价单后保存留档。</div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== 页面二：核价结果页 ==================== -->
+    <section id="result-page" class="page-view hidden" aria-label="评估结果">
+      <nav class="result-bar" aria-label="评估页面操作">
+        <div class="result-bar-left">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-back-upload">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="19" y1="12" x2="5" y2="12"/>
+              <polyline points="12 19 5 12 12 5"/>
+            </svg>
+            <span>返回首页</span>
+          </button>
+          <span class="bar-divider" aria-hidden="true"></span>
+          <span id="save-status-badge" class="status-tag" role="status" aria-live="polite">未保存</span>
+          <button type="button" class="btn btn-primary btn-xs hidden" id="btn-save-record">保存记录</button>
+        </div>
+
+        <div class="result-bar-right">
+          <div class="segmented" role="group" aria-label="切换演示案例">
+            <button type="button" class="seg-btn" data-quick-preset="ac_replace">王阿姨空调</button>
+            <button type="button" class="seg-btn" data-quick-preset="rent_student">租房空调</button>
+            <button type="button" class="seg-btn" data-quick-preset="family_fridge">爸妈冰箱</button>
+            <button type="button" class="seg-btn" data-quick-preset="washer_repair">洗衣机修</button>
+            <button type="button" class="seg-btn" data-quick-preset="blurry_quote">模糊手写</button>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm hidden" id="btn-toggle-image">查看原图</button>
+        </div>
+      </nav>
+
+      <div id="rent-context-banner" class="alert-strip rent-strip hidden" role="status" aria-live="polite">
+        <div class="alert-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>
+          </svg>
+        </div>
+        <div class="alert-body">
+          <strong>租房维修提醒：先确认由谁承担再施工</strong>
+          <p id="rent-context-text"></p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-open-rent-banner">打开租房助手</button>
+      </div>
+
+      <div id="spoken-source-banner" class="alert-strip spoken-strip hidden" role="status" aria-live="polite">
+        <div class="alert-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </div>
+        <div class="alert-body">
+          <strong>已根据您的口头报价自动整理好明细</strong>
+          <p id="spoken-source-text"></p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-re-speak">重新说一句</button>
+      </div>
+
+      <!-- 长辈大字版：一屏核心结论卡（仅在长辈模式下展示） -->
+      <section id="elder-verdict-hero" class="sheet elder-hero-card" aria-label="长辈大字版核心结论">
+        <div class="elder-hero-top">
+          <span class="elder-verdict-badge" id="elder-verdict-badge">核查结论</span>
+          <span class="elder-device-name" id="elder-device-name">--</span>
+        </div>
+
+        <div class="elder-verdict-headline" id="elder-verdict-word">--</div>
+        <p class="elder-plain-summary" id="elder-plain-summary">正在为您核对报价与电器残值…</p>
+
+        <div class="elder-primary-actions">
+          <button type="button" class="btn btn-primary btn-elder-xl" id="btn-elder-speak">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+            </svg>
+            <span id="btn-elder-speak-label">大声读给我听</span>
+          </button>
+
+          <button type="button" class="btn btn-outline btn-elder-xl" id="btn-elder-bigcard">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span>放大问题给师傅看</span>
+          </button>
+
+          <button type="button" class="btn btn-outline btn-elder-xl" id="btn-elder-poster">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+            </svg>
+            <span>发核价大图给孩子看</span>
+          </button>
+
+          <button type="button" class="btn btn-outline btn-elder-xl" id="btn-elder-sim">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+            <span>看看修还是换</span>
+          </button>
+        </div>
+
+        <div id="elder-calm-box" class="elder-calm-box hidden">
+          <div class="elder-calm-title">先别急着付钱，这样体面回绝师傅：</div>
+          <p class="elder-calm-quote" id="elder-calm-quote">“师傅您稍等，这电器是孩子买的，他让我先把报价发他看一眼，您先别拆机。”</p>
+        </div>
+
+        <div class="elder-figures">
+          <div class="elder-fig">
+            <span class="elder-fig-k">师傅报价</span>
+            <strong class="elder-fig-v num" id="elder-kpi-quote">--</strong>
+          </div>
+          <div class="elder-fig">
+            <span class="elder-fig-k">机器大概还值</span>
+            <strong class="elder-fig-v num" id="elder-kpi-residual">--</strong>
+          </div>
+          <div class="elder-fig elder-fig-overpay" id="elder-kpi-overpay-box">
+            <span class="elder-fig-k">超参考上限</span>
+            <strong class="elder-fig-v num" id="elder-kpi-overpay">--</strong>
+          </div>
+        </div>
+
+        <div id="elder-abnormal-box" class="elder-abnormal-box hidden">
+          <div class="elder-abnormal-title">这几项比常见价贵，重点留意：</div>
+          <ul id="elder-abnormal-list" class="elder-abnormal-list"></ul>
+        </div>
+
+        <button type="button" class="btn btn-ghost btn-block elder-details-toggle" id="btn-elder-toggle-details" aria-expanded="false">
+          展开查看 / 修改具体项目和买价
+        </button>
+      </section>
+
+      <div id="parse-warning-banner" class="alert-strip hidden" role="alert">
+        <div class="alert-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+            <line x1="12" y1="9" x2="12" y2="13"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </div>
+        <div class="alert-body">
+          <strong>部分信息待确认，核对完成后将自动给出结论</strong>
+          <p id="parse-warning-text"></p>
+        </div>
+        <button type="button" class="btn btn-amber btn-sm" id="btn-switch-manual-clean">一键转手填</button>
+      </div>
+
+      <div id="raw-image-panel" class="image-drawer hidden">
+        <div class="drawer-head">
+          <span>报价单原图对照</span>
+          <button type="button" class="btn btn-ghost btn-xs" id="btn-close-image">收起</button>
+        </div>
+        <div class="drawer-body">
+          <img id="raw-image-preview" src="" alt="上传的维修报价单原图" width="380" height="480" />
+        </div>
+      </div>
+
+      <!-- 1. 报价项表格 -->
+      <section class="sheet" id="quote-section" aria-labelledby="heading-quote">
+        <div class="sheet-head">
+          <div>
+            <div class="step-tag">第一步 · 逐项核价</div>
+            <h2 id="heading-quote">报价项明细与参考区间</h2>
+            <p class="sheet-sub">表格内所有字段都可以直接点选修改，改完自动重算；免费项填 0，优惠减免填负数，铜管请选「米」</p>
+          </div>
+          <div class="quote-head-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-add-discount-item">
+              <span>＋ 优惠减免</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-add-line-item">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              <span>添加项目</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th style="width: 17%;">收费项目</th>
+                <th style="width: 13%;">备注说明</th>
+                <th class="col-num" style="width: 108px;">数量 / 单位</th>
+                <th class="col-num" style="width: 82px;">单价 (¥)</th>
+                <th class="col-num" style="width: 88px;">金额 (¥)</th>
+                <th>参考区间与价位位置</th>
+                <th style="width: 126px;">核查判定</th>
+                <th style="width: 36px;"><span class="sr-only">删除</span></th>
+              </tr>
+            </thead>
+            <tbody id="quote-items-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="sheet-foot">
+          <div class="foot-coverage">
+            <p class="foot-note" id="coverage-summary-text">未收录到参考价目表的项目标为「待核实」，系统不会编造价格区间。</p>
+            <p class="foot-sub-note hidden" id="discount-note-text"></p>
+          </div>
+          <div class="foot-totals">
+            <div class="total-pair">
+              <span class="total-k">整单报价合计</span>
+              <strong class="total-v num" id="quote-total-display">¥0</strong>
+            </div>
+            <div class="total-pair overpay-pair" id="overpay-summary-box">
+              <span class="total-k">折前超参考上限</span>
+              <strong class="total-v num" id="quote-overpay-display">¥0</strong>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1.5 收费疑点与风险提示（来自 V2 backend/risk.py） -->
+      <section class="sheet risks-sheet hidden" id="risks-section" aria-labelledby="heading-risks">
+        <div class="sheet-head">
+          <div>
+            <div class="step-tag">自动风控巡检</div>
+            <h2 id="heading-risks">需要当面问清的收费疑点</h2>
+            <p class="sheet-sub">自动排查超参考上限、重复/重叠收费、组合打包套餐、缺失单位或配件型号、保修与返修风险</p>
+          </div>
+          <span class="tag tag-neutral num" id="risks-count-badge">0 条提醒</span>
+        </div>
+        <div id="risks-list" class="risks-list"></div>
+      </section>
+
+      <!-- 2. 物品卡 -->
+      <section class="sheet" id="item-section" aria-labelledby="heading-item">
+        <div class="sheet-head">
+          <div>
+            <div class="step-tag">第二步 · 残值估算</div>
+            <h2 id="heading-item">这台家电大概用了几年、多少钱买的？</h2>
+            <p class="sheet-sub">记不清具体购买日期也没关系，直接点大致年限和买价就能估出当前残值</p>
+          </div>
+        </div>
+
+        <div class="item-layout">
+          <div class="item-simple-stack">
+            <div class="item-pair-row">
+              <div class="field">
+                <label for="item-category">家电品类</label>
+                <div class="select-wrap">
+                  <select id="item-category" name="category" autocomplete="off">
+                    <option value="空调">空调</option>
+                    <option value="洗衣机">洗衣机</option>
+                    <option value="热水器">热水器</option>
+                    <option value="冰箱">冰箱</option>
+                    <option value="油烟机">油烟机</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="item-name">物品名称</label>
+                <input type="text" id="item-name" name="item_name" autocomplete="off" placeholder="如：客厅 1.5 匹变频空调…" />
+              </div>
+            </div>
+
+            <div class="quick-picker-block">
+              <div class="picker-label-row">
+                <span class="picker-label">大概用了几年？</span>
+                <span class="picker-hint num" id="age-picked-hint">当前按 6 年估算</span>
+              </div>
+              <div class="big-pills" role="group" aria-label="快捷选择大概使用年限">
+                <button type="button" class="big-pill" data-set-age="1">1 年</button>
+                <button type="button" class="big-pill" data-set-age="2">2 年</button>
+                <button type="button" class="big-pill" data-set-age="4">4 年</button>
+                <button type="button" class="big-pill" data-set-age="6">6 年</button>
+                <button type="button" class="big-pill" data-set-age="8">8 年</button>
+                <button type="button" class="big-pill" data-set-age="10">10 年+</button>
+              </div>
+            </div>
+
+            <div class="quick-picker-block">
+              <div class="picker-label-row">
+                <label class="picker-label" for="item-price">当年大概多少钱买的？</label>
+                <span class="picker-hint">可直接点常用价位，也可手填</span>
+              </div>
+              <div class="price-input-row">
+                <input type="number" id="item-price" name="purchase_price" inputmode="decimal" min="1" step="10" autocomplete="off" placeholder="待填" />
+                <div class="price-chips" role="group" aria-label="常用购买价位">
+                  <button type="button" class="age-pill" data-set-price="1500">¥1,500</button>
+                  <button type="button" class="age-pill" data-set-price="2500">¥2,500</button>
+                  <button type="button" class="age-pill" data-set-price="3500">¥3,500</button>
+                  <button type="button" class="age-pill" data-set-price="5000">¥5,000</button>
+                </div>
+              </div>
+            </div>
+
+            <details class="advanced-fields">
+              <summary>按精确购买日期、型号保修、预期寿命或维修次数微调（选填）</summary>
+              <div class="advanced-grid">
+                <div class="field">
+                  <label for="item-date">精确购买日期</label>
+                  <input type="date" id="item-date" name="purchase_date" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="item-life">预期寿命 (年)</label>
+                  <input type="number" id="item-life" name="expected_life_years" inputmode="decimal" min="1" max="30" step="0.5" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="item-repairs">历史维修次数</label>
+                  <input type="number" id="item-repairs" name="repair_count" inputmode="numeric" min="0" step="1" value="0" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="item-brand-model">品牌及型号</label>
+                  <input type="text" id="item-brand-model" name="brand_model" placeholder="如：格力云佳 1.5匹" autocomplete="off" />
+                </div>
+                <div class="field">
+                  <label for="item-warranty">保修情况</label>
+                  <input type="text" id="item-warranty" name="warranty" placeholder="如：整机6年 / 已过保" autocomplete="off" />
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div class="depreciation-card">
+            <div class="dep-top">
+              <span class="dep-kicker">当前估算残值</span>
+              <strong class="dep-hero num" id="dep-residual">--</strong>
+            </div>
+
+            <div class="dep-stats-row">
+              <div>
+                <span class="dep-sub-label">已使用</span>
+                <strong class="dep-sub-val num" id="dep-age">--</strong>
+              </div>
+              <div>
+                <span class="dep-sub-label">剩余预期寿命</span>
+                <strong class="dep-sub-val num" id="dep-remaining">--</strong>
+              </div>
+            </div>
+
+            <div class="life-meter">
+              <div class="life-meter-head">
+                <span>寿命消耗进度</span>
+                <span class="num" id="dep-bar-text">--</span>
+              </div>
+              <div class="life-meter-track">
+                <div class="life-meter-fill" id="dep-bar-fill"></div>
+              </div>
+            </div>
+
+            <p class="dep-standard-badge">
+              参考 <strong>中国家用电器协会《家用电器安全使用年限》</strong> 团体标准估算 · 仅供参考，不代表二手回收实价
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div id="input-validation-banner" class="alert-strip validation-strip hidden" role="alert" aria-live="polite">
+        <div class="alert-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="8" x2="12" y2="12"/>
+            <line x1="12" y1="16" x2="12.01" y2="16"/>
+          </svg>
+        </div>
+        <div class="alert-body">
+          <strong>请先补全关键信息后再生成正式决策</strong>
+          <p id="input-validation-text"></p>
+        </div>
+      </div>
+
+      <!-- 3. 结论卡 -->
+      <section class="sheet verdict-sheet" id="decision-section" aria-labelledby="decision-label">
+        <div class="verdict-top">
+          <div class="verdict-main">
+            <div class="step-tag">
+              <span>第三步 · 决策结论</span>
+              <span id="verdict-stale-pill" class="tag tag-warning hidden">待补全信息后刷新</span>
+            </div>
+            <div class="verdict-heading-row">
+              <h2 class="verdict-word" id="decision-label">--</h2>
+              <span class="rule-chip num" id="decision-rule-id">规则 --</span>
+            </div>
+            <p class="verdict-reason" id="decision-reason">--</p>
+          </div>
+
+          <div class="verdict-callout">
+            <span class="callout-label">维修报价占残值</span>
+            <strong class="callout-num num" id="decision-percent">--%</strong>
+          </div>
+        </div>
+
+        <div id="repair-history-warning" class="history-warning-box hidden" role="status">
+          <strong>高频返修风险提醒：</strong>
+          <span id="repair-history-warning-text"></span>
+        </div>
+
+        <div class="verdict-metrics">
+          <div class="v-metric">
+            <span class="v-metric-label">维修报价合计</span>
+            <strong class="v-metric-value num" id="kpi-quote">--</strong>
+          </div>
+          <div class="v-metric">
+            <span class="v-metric-label">估算当前残值</span>
+            <strong class="v-metric-value num" id="kpi-residual">--</strong>
+          </div>
+          <div class="v-metric">
+            <span class="v-metric-label">报价 / 残值比</span>
+            <strong class="v-metric-value num" id="kpi-percent">--</strong>
+          </div>
+          <div class="v-metric v-metric-overpay" id="kpi-overpay-card">
+            <span class="v-metric-label">折前超参考上限</span>
+            <strong class="v-metric-value num" id="kpi-overpay">--</strong>
+          </div>
+        </div>
+
+        <div class="ruler-block" aria-label="报价占残值阈值标尺">
+          <div class="ruler-track">
+            <div class="ruler-seg seg-repair" style="width: 30%;">
+              <span>≤ 30% 建议修</span>
+            </div>
+            <div class="ruler-seg seg-negotiate" style="width: 30%;">
+              <span>30%–60% 先砍价</span>
+            </div>
+            <div class="ruler-seg seg-replace" style="width: 40%;">
+              <span>≥ 60% 建议换新</span>
+            </div>
+            <div class="ruler-needle" id="gauge-marker">
+              <span class="needle-tag num" id="gauge-marker-label">0%</span>
+            </div>
+          </div>
+          <div class="ruler-ticks num" aria-hidden="true">
+            <span>0%</span>
+            <span style="left: 30%;">30%</span>
+            <span style="left: 60%;">60%</span>
+            <span style="left: 100%;">100%+</span>
+          </div>
+        </div>
+
+        <div class="replace-benchmark" id="replace-ref-bar"></div>
+
+        <details class="verdict-basis-details" id="verdict-basis-details">
+          <summary>查看计算公式、规则边界与参考价依据（点击展开）</summary>
+          <div class="basis-panel" id="verdict-basis-body"></div>
+        </details>
+
+        <div class="verdict-tools-bar">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-open-chat-modal">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span>帮我砍价 / 问师傅</span>
+          </button>
+
+          <button type="button" class="btn btn-outline btn-sm" id="btn-open-sim-modal">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+            </svg>
+            <span>算算修还是换</span>
+          </button>
+
+          <button type="button" class="btn btn-outline btn-sm" id="btn-open-family-modal">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+            </svg>
+            <span>微信摘要 / 核价长图</span>
+          </button>
+
+          <button type="button" class="btn btn-outline btn-sm" id="btn-read-conclusion">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            </svg>
+            <span>朗读结论</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 4. 话术与验收清单 -->
+      <section class="sheet" id="scripts-section" aria-labelledby="heading-scripts">
+        <div class="sheet-head">
+          <div>
+            <div class="step-tag">第四步 · 现场沟通与验收</div>
+            <h2 id="heading-scripts">向师傅核实的问法与验收清单</h2>
+            <p class="sheet-sub">结合收费疑点与参考区间自动拼装，不含编造价格，可直接复制或点开大字给师傅看</p>
+          </div>
+          <div class="quote-head-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-open-bigcard">放大给师傅看</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-copy-all-scripts">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span>复制全部话术</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="action-columns">
+          <div class="scripts-col">
+            <div class="script-group">
+              <h3>异常与疑点核实问法</h3>
+              <ul id="abnormal-scripts-list" class="dialogue-list"></ul>
+            </div>
+
+            <div class="script-group">
+              <h3>结合当前结论确认的问题</h3>
+              <ul id="conclusion-scripts-list" class="dialogue-list"></ul>
+            </div>
+          </div>
+
+          <div class="checklist-col">
+            <div class="checklist-top">
+              <h3 id="checklist-title">现场验收清单</h3>
+              <span class="check-counter num" id="checklist-progress">0 / 0</span>
+            </div>
+            <div class="check-bar-track">
+              <div class="check-bar-fill" id="checklist-bar-fill" style="width: 0%;"></div>
+            </div>
+            <ul id="acceptance-checklist" class="check-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. 行情反馈闭环（对接 V2 POST /api/feedback 真落库） -->
+      <details class="sheet feedback-sheet" id="feedback-section">
+        <summary class="feedback-summary">
+          <div class="feedback-summary-left">
+            <span class="step-tag">行情共建 · 真实落库</span>
+            <span class="feedback-title">修完后反馈实际花费，记录真实成交样本</span>
+          </div>
+          <span class="tag tag-neutral" id="feedback-count-badge">已记录 0 条</span>
+        </summary>
+        <div class="feedback-body">
+          <p class="sheet-sub">自报数据单独存入本机 SQLite `feedback` 表，不直接覆盖基准参考价，用于后续地区与品类校准。</p>
+          <form id="feedback-form" class="feedback-form feedback-form-v2" novalidate>
+            <div class="field">
+              <label for="fb-item-name">维修项目</label>
+              <input type="text" id="fb-item-name" name="fb_item_name" list="fb-item-suggestions" placeholder="如：加氟 / 更换排水阀…" autocomplete="off" required />
+              <datalist id="fb-item-suggestions"></datalist>
+            </div>
+            <div class="field">
+              <label for="fb-city">所在城市</label>
+              <input type="text" id="fb-city" name="fb_city" placeholder="如：南京 / 上海…" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="fb-amount">实际成交金额 (¥)</label>
+              <input type="number" id="fb-amount" name="fb_amount" inputmode="decimal" min="0" step="1" placeholder="如：280" autocomplete="off" required />
+            </div>
+            <div class="field">
+              <label for="fb-result">维修结果（选填）</label>
+              <input type="text" id="fb-result" name="fb_result" placeholder="如：已修好 / 未修退检" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="fb-warranty">保修时长（选填）</label>
+              <input type="text" id="fb-warranty" name="fb_warranty" placeholder="如：3个月 / 1年" autocomplete="off" />
+            </div>
+            <div class="field feedback-submit-wrap">
+              <button type="submit" class="btn btn-primary btn-block" id="btn-submit-feedback">提交实测价格</button>
+            </div>
+          </form>
+          <div id="feedback-status" class="inline-status hidden" role="status" aria-live="polite"></div>
+          <div id="feedback-recent-list" class="feedback-recent hidden"></div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <!-- 弹窗 1：参考价目表 -->
+  <div id="references-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="ref-modal-title">
+    <div class="modal-backdrop" id="ref-modal-backdrop"></div>
+    <div class="modal-panel">
+      <div class="modal-head">
+        <div>
+          <h2 id="ref-modal-title">本地参考价格表与标准依据</h2>
+          <p class="sheet-sub">共 45 条演示参考价，逐条标注计价单位、含工时范围与更新日期，未独立核实</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-references" aria-label="关闭参考价目表">关闭</button>
+      </div>
+      <div class="ref-authority-strip">
+        <strong>参考来源：</strong>
+        家电默认预期寿命参考 <strong>中国家用电器协会《家用电器安全使用年限》团体标准</strong>（空调 10 年、冰箱 10–12 年、洗衣机 8–10 年、热水器 8 年、油烟机 7–8 年）；维修参考区间整理自公开平台标价，仅作透明比价参考。
+      </div>
+      <div class="filter-tabs" id="ref-filter-bar" role="tablist" aria-label="按品类筛选"></div>
+      <div class="modal-scroll">
+        <table class="ref-table">
+          <thead>
+            <tr>
+              <th>品类</th>
+              <th>项目与匹配别名</th>
+              <th class="col-num">参考区间 (¥)</th>
+              <th>计价与范围说明</th>
+              <th>更新日期</th>
+            </tr>
+          </thead>
+          <tbody id="ref-table-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 2：发给家人的微信摘要与核价长图 -->
+  <div id="family-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="family-modal-title">
+    <div class="modal-backdrop" id="family-modal-backdrop"></div>
+    <div class="modal-panel modal-panel-sm">
+      <div class="modal-head">
+        <div>
+          <h2 id="family-modal-title">发给家人的微信摘要与核价长图</h2>
+          <p class="sheet-sub">不含复杂公式，可复制纯文字或一键保存大字核价长图（PNG）发到微信群</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-family-modal" aria-label="关闭家人摘要弹窗">关闭</button>
+      </div>
+
+      <div class="family-mode-tabs" role="tablist" aria-label="摘要展示形式">
+        <button type="button" class="entry-tab active" id="tab-family-text" role="tab" aria-selected="true">文字摘要</button>
+        <button type="button" class="entry-tab" id="tab-family-poster" role="tab" aria-selected="false">核价长图 (PNG)</button>
+      </div>
+
+      <div id="family-text-pane" class="family-preview-box">
+        <pre id="family-summary-text" class="family-summary-pre"></pre>
+      </div>
+
+      <div id="family-poster-pane" class="family-poster-box hidden">
+        <img id="family-poster-img" class="family-poster-img" src="" alt="家电维修核价长图预览" />
+        <p class="poster-tip">手机端可长按图片保存，或点下方按钮直接下载 PNG 发微信。</p>
+      </div>
+
+      <div class="family-modal-actions">
+        <button type="button" class="btn btn-outline" id="btn-speak-summary">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+          </svg>
+          <span id="btn-speak-label">语音朗读</span>
+        </button>
+        <button type="button" class="btn btn-outline" id="btn-generate-poster">生成核价长图</button>
+        <button type="button" class="btn btn-primary hidden" id="btn-download-poster">保存核价长图 PNG</button>
+        <button type="button" class="btn btn-primary" id="btn-copy-family-summary">一键复制，去微信粘贴</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 3：算算修还是换（独立试算器，接 POST /api/simulate） -->
+  <div id="sim-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sim-modal-title">
+    <div class="modal-backdrop" id="sim-modal-backdrop"></div>
+    <div class="modal-panel modal-panel-md">
+      <div class="modal-head">
+        <div>
+          <h2 id="sim-modal-title">算算修还是换 · 独立成本试算</h2>
+          <p class="sheet-sub">拖动滑块试算不同报价、回收与补贴方案，不会改动原报价单数据</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-sim-modal">关闭</button>
+      </div>
+
+      <div class="modal-scroll-pad">
+        <div id="sim-result-box" class="sim-result-box" aria-live="polite">正在计算…</div>
+
+        <div class="sim-controls-grid" id="sim-controls-grid"></div>
+
+        <div class="sim-modal-foot">
+          <button type="button" class="btn btn-outline btn-sm" id="btn-sim-restore">恢复原始报价</button>
+          <span class="foot-note">新机价默认取同类参考中位值，修后可用年数默认按剩余预期寿命（最低 1 年）。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 4：帮我砍价 / 问师傅（三语气上下文追问，接 POST /api/chat） -->
+  <div id="chat-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="chat-modal-title">
+    <div class="modal-backdrop" id="chat-modal-backdrop"></div>
+    <div class="modal-panel modal-panel-md">
+      <div class="modal-head">
+        <div>
+          <h2 id="chat-modal-title">帮我砍价 · 师傅这样说，我该怎么回？</h2>
+          <p class="sheet-sub" id="chat-mode-hint">离线规则模板 · 基于本单参考区间生成，不编造价格</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-chat-modal">关闭</button>
+      </div>
+
+      <div class="modal-scroll-pad">
+        <div class="chat-tone-bar">
+          <span class="picker-label">沟通语气</span>
+          <div class="segmented segmented-sm" role="group" aria-label="选择沟通语气">
+            <button type="button" class="seg-btn active" data-chat-tone="礼貌询问">礼貌询问</button>
+            <button type="button" class="seg-btn" data-chat-tone="专业核实">专业核实</button>
+            <button type="button" class="seg-btn" data-chat-tone="坚定议价">坚定议价</button>
+          </div>
+        </div>
+
+        <div id="chat-history-box" class="chat-history-box">
+          <div class="empty-chat-hint">输入师傅的原话（如“加氟就得 800 块”或“不包修”），或点下方「试一句」生成可直接照读的回应。</div>
+        </div>
+
+        <div class="chat-composer">
+          <input type="text" id="chat-question-input" maxlength="600" placeholder="输入师傅原话或你的追问，如：加氟必须花 800 元吗？" autocomplete="off" />
+          <div class="chat-composer-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-chat-try">试一句</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-chat-send">生成回复</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 5：租房维修助手 -->
+  <div id="rent-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rent-modal-title">
+    <div class="modal-backdrop" id="rent-modal-backdrop"></div>
+    <div class="modal-panel modal-panel-md">
+      <div class="modal-head">
+        <div>
+          <h2 id="rent-modal-title">租房维修权责与沟通助手</h2>
+          <p class="sheet-sub">先理清家电归属、损坏原因与预算占比，再生成发给房东的规范沟通文案</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-rent-modal">关闭</button>
+      </div>
+
+      <div class="modal-scroll-pad">
+        <div class="rent-form-grid" id="rent-form-grid">
+          <div class="field">
+            <label for="rent-tenancy">住房性质</label>
+            <div class="select-wrap"><select id="rent-tenancy"><option value="租住">租住</option><option value="自有">自有</option></select></div>
+          </div>
+          <div class="field">
+            <label for="rent-ownership">家电归属</label>
+            <div class="select-wrap"><select id="rent-ownership"><option value="不清楚">不清楚</option><option value="房东">房东</option><option value="自己">自己</option></select></div>
+          </div>
+          <div class="field">
+            <label for="rent-damage">损坏原因</label>
+            <div class="select-wrap"><select id="rent-damage"><option value="待检测">待检测</option><option value="正常使用">正常使用</option><option value="可能人为">可能人为</option></select></div>
+          </div>
+          <div class="field">
+            <label for="rent-contract">合同维修约定</label>
+            <div class="select-wrap"><select id="rent-contract"><option value="不清楚">不清楚</option><option value="房东承担">房东承担</option><option value="租客承担">租客承担</option><option value="未约定">未约定</option></select></div>
+          </div>
+          <div class="field">
+            <label for="rent-covered">是否在保</label>
+            <div class="select-wrap"><select id="rent-covered"><option value="不清楚">不清楚</option><option value="在保">在保</option><option value="过保">过保</option></select></div>
+          </div>
+          <div class="field">
+            <label for="rent-notified">是否已联系房东</label>
+            <div class="select-wrap"><select id="rent-notified"><option value="还没有">还没有</option><option value="已联系">已联系</option></select></div>
+          </div>
+          <div class="field">
+            <label for="rent-style">沟通语气</label>
+            <div class="select-wrap"><select id="rent-style"><option value="礼貌沟通">礼貌沟通</option><option value="简洁直接">简洁直接</option><option value="正式确认">正式确认</option></select></div>
+          </div>
+          <div class="field">
+            <label for="rent-income">月收入（选填，不存库）</label>
+            <input type="number" id="rent-income" min="0" step="100" placeholder="如：4000" />
+          </div>
+          <div class="field">
+            <label for="rent-budget">维修预算（选填，不存库）</label>
+            <input type="number" id="rent-budget" min="0" step="50" placeholder="如：300" />
+          </div>
+        </div>
+
+        <div id="rent-advice-box" class="rent-advice-box"></div>
+
+        <div class="family-modal-actions">
+          <button type="button" class="btn btn-primary" id="btn-copy-rent-msg">复制给房东的沟通文案</button>
+          <button type="button" class="btn btn-outline" id="btn-rent-start-case">体验租房空调案例</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 6：维修术语大白话 -->
+  <div id="glossary-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="glossary-modal-title">
+    <div class="modal-backdrop" id="glossary-modal-backdrop"></div>
+    <div class="modal-panel modal-panel-sm">
+      <div class="modal-head">
+        <div>
+          <h2 id="glossary-modal-title">维修术语 · 大白话词典</h2>
+          <p class="sheet-sub">听不懂师傅说的专业词？先看懂它干什么用、现场应该问什么</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-glossary-modal">关闭</button>
+      </div>
+      <div class="modal-scroll-pad">
+        <div id="glossary-highlight" class="alert-strip hidden"></div>
+        <div id="glossary-list" class="glossary-list"></div>
+        <p class="foot-note" style="margin-top: 12px;">以上仅解释常见零件与服务用途，具体故障须以现场实测结果为准。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 7：放大问题给师傅看（长辈与现场专用全屏大字卡） -->
+  <div id="bigcard-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="bigcard-modal-title">
+    <div class="modal-backdrop" id="bigcard-modal-backdrop"></div>
+    <div class="modal-panel modal-panel-sm bigcard-panel">
+      <div class="modal-head">
+        <div>
+          <h2 id="bigcard-modal-title">请师傅看这句话</h2>
+          <p class="sheet-sub num" id="bigcard-counter">第 1 / 3 句</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-close-bigcard">关闭</button>
+      </div>
+      <div class="bigcard-body">
+        <p class="bigcard-text" id="bigcard-text">--</p>
+      </div>
+      <div class="family-modal-actions">
+        <button type="button" class="btn btn-primary" id="btn-bigcard-speak">大声读给师傅听</button>
+        <button type="button" class="btn btn-outline" id="btn-bigcard-next">下一句话</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 悬浮语音朗读控制条 -->
+  <div id="tts-player" class="tts-player hidden" role="region" aria-label="语音朗读控制">
+    <span class="tts-status" id="tts-status-label">正在朗读</span>
+    <button type="button" class="tts-btn" id="btn-tts-pause">暂停</button>
+    <button type="button" class="tts-btn" id="btn-tts-repeat">重听</button>
+    <button type="button" class="tts-btn" id="btn-tts-speed">慢速</button>
+    <button type="button" class="tts-btn tts-stop" id="btn-tts-stop">停止</button>
+  </div>
+
+  <div id="mobile-sticky-bar" class="mobile-sticky-bar hidden" aria-label="快速结论栏">
+    <div class="msb-left" id="msb-jump-decision" role="button" tabindex="0">
+      <div class="msb-top">
+        <strong id="msb-verdict">--</strong>
+        <span class="msb-ratio num" id="msb-ratio">--%</span>
+      </div>
+      <div class="msb-sub num" id="msb-sub">报价 -- · 残值 --</div>
+    </div>
+    <button type="button" class="btn btn-primary btn-sm" id="msb-share-btn">发微信</button>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

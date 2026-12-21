@@ -9,7 +9,7 @@ import re
 import time
 import uuid
 import warnings
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from datetime import datetime
 from io import BytesIO
 
@@ -122,10 +122,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+def _get_allowed_hosts() -> list[str]:
+    if os.getenv("ALLOW_LAN_ACCESS", "false").strip().lower() in {"1", "true", "yes", "on"}:
+        return ["*"]
+    raw = os.getenv("ALLOWED_HOSTS", "").strip()
+    if raw:
+        return [host.strip() for host in raw.split(",") if host.strip()]
+    return ["localhost", "127.0.0.1", "testserver"]
+
+
 app.include_router(router)
-app.add_middleware(
-    TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
-)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=_get_allowed_hosts())
 
 
 @app.middleware("http")
@@ -145,7 +152,7 @@ async def local_only(request, call_next):
 
 
 def cleanup(single=None):
-    with db.get_connection() as conn:
+    with closing(db.get_connection()) as conn, conn:
         paths = {r[0] for r in conn.execute("SELECT raw_image_path FROM quotes")}
     for p in UPLOADS_DIR.iterdir():
         if not re.fullmatch(r"[0-9a-f]{12,32}\.(?:jpg|png|webp|jpeg)", p.name):
@@ -330,7 +337,7 @@ def api_record_detail(record_id: int) -> AssessmentResponse:
     result.legacy = True
     result.warnings.append("旧记录仅保留原决策，分项按现有演示参考重建。")
     if not result.needs_manual_review:
-        with db.get_connection() as conn:
+        with closing(db.get_connection()) as conn, conn:
             old = conn.execute(
                 "SELECT * FROM assessments WHERE id=?", (record_id,)
             ).fetchone()

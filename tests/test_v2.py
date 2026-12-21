@@ -162,6 +162,23 @@ def test_chat(client, monkeypatch):
         == "AI 生成"
     )
 
+    async def mock_reply_with_term(prompt):
+        return "师傅，请问换完配件保修 3 个月还是 1 年？这 2 项收费能分开写吗？"
+
+    monkeypatch.setattr(services, "complete", mock_reply_with_term)
+    assert (
+        client.post("/api/chat", json=query | {"online": True}).json()["mode"]
+        == "AI 生成"
+    )
+
+    async def mock_reply_with_money(prompt):
+        return "师傅，这个项目最多收 300 元，不能再高了。"
+
+    monkeypatch.setattr(services, "complete", mock_reply_with_money)
+    assert (
+        "离线" in client.post("/api/chat", json=query | {"online": True}).json()["mode"]
+    )
+
     async def timeout(prompt):
         raise TimeoutError()
 
@@ -169,6 +186,32 @@ def test_chat(client, monkeypatch):
     assert (
         "离线" in client.post("/api/chat", json=query | {"online": True}).json()["mode"]
     )
+
+
+def test_bracket_note_matching(client):
+    out = assess(
+        client,
+        [
+            dict(name="加氟（R32）", amount=500),
+            dict(name="高空作业费（6楼）", amount=300),
+            dict(name="加氟（含清洗）", amount=600),
+        ],
+    )
+    items = {q["name"]: q for q in out["quote_items"]}
+    assert items["加氟（R32）"]["matched"] and items["加氟（R32）"]["verdict"] == "suspicious"
+    assert items["高空作业费（6楼）"]["matched"] and items["高空作业费（6楼）"]["verdict"] == "suspicious"
+    assert not items["加氟（含清洗）"]["matched"]
+
+
+def test_allowed_hosts_config(monkeypatch):
+    monkeypatch.delenv("ALLOW_LAN_ACCESS", raising=False)
+    monkeypatch.delenv("ALLOWED_HOSTS", raising=False)
+    assert main._get_allowed_hosts() == ["localhost", "127.0.0.1", "testserver"]
+    monkeypatch.setenv("ALLOW_LAN_ACCESS", "true")
+    assert main._get_allowed_hosts() == ["*"]
+    monkeypatch.delenv("ALLOW_LAN_ACCESS", raising=False)
+    monkeypatch.setenv("ALLOWED_HOSTS", "127.0.0.1,192.168.1.10")
+    assert main._get_allowed_hosts() == ["127.0.0.1", "192.168.1.10"]
 
 
 def test_demo_isolation(client):

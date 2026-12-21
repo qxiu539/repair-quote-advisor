@@ -83,11 +83,20 @@ def match_reference_price(
             if _normalize_text(alias) == name_norm:
                 return ref, alias
 
+    # Strip short non-bundle parenthetical notes (e.g. 加氟（R32）, 高空作业费（6楼）)
+    no_note = re.sub(r"[（(](?!.*[+＋、含包])[^（）()]{1,20}[）)]", "", name_norm)
+    if no_note and no_note != name_norm:
+        for ref in cat_refs:
+            aliases = [a.strip() for a in str(ref["item_alias"]).split(",") if a.strip()]
+            for alias in aliases:
+                if _normalize_text(alias) == no_note:
+                    return ref, alias
+
     # Only remove known modifiers. A second service or ambiguous alias stays unpriced.
     simple = re.sub(
         r"^(家用|普通|原厂|更换|维修|安装|本次|空调|冰箱|洗衣机|热水器|油烟机)+",
         "",
-        name_norm,
+        no_note or name_norm,
     )
     simple = re.sub(r"(服务费|材料费|费用|费|服务)$", "", simple)
     hits = [
